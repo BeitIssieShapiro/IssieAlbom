@@ -29,6 +29,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { AlbumScreen } from './screens/AlbumScreen';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
+import { VoiceProvider } from './contexts/VoiceContext';
 import { GlobalRTLAlert, RTLAlertStatic } from './components/RTLAlert';
 import FileCopyModule from './modules/FileCopyModule';
 import { StorageCleanupService } from './services/StorageCleanupService';
@@ -55,7 +56,9 @@ function App() {
   return (
     <ThemeProvider>
       <LanguageProvider>
-        <AppContent />
+        <VoiceProvider>
+          <AppContent />
+        </VoiceProvider>
       </LanguageProvider>
     </ThemeProvider>
   );
