@@ -21,6 +21,11 @@ export interface VoiceContextValue {
     onIndexChange: (i: number) => void,
     onDone: () => void
   ) => SpeechHandle;
+  speakTextWithWordProgress: (
+    text: string,
+    onIndexChange: (i: number) => void,
+    onDone: () => void
+  ) => SpeechHandle;
   stop: () => void;
   testVoice: (voiceId: string, language: string) => void;
 }
@@ -194,6 +199,44 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [currentPrefs]);
 
+  const speakTextWithWordProgress = useCallback((
+    text: string,
+    onIndexChange: (i: number) => void,
+    onDone: () => void
+  ): SpeechHandle => {
+    if (!text.trim()) {
+      onDone();
+      return NO_OP_HANDLE;
+    }
+
+    const lang = detectLanguageFromText(text);
+
+    // Same proxy-handle pattern as speakSequence: voice selection is async, so
+    // the real handle does not exist yet, and voice failure must not silence
+    // the speech.
+    let inner: SpeechHandle | null = null;
+    let cancelledEarly = false;
+
+    const speakNow = () => {
+      if (cancelledEarly) return;
+      inner = TTS.speakTextWithWordProgress(text, onIndexChange, onDone);
+    };
+
+    TTS.pickVoiceForLanguage(lang, currentPrefs())
+      .then(speakNow)
+      .catch(e => {
+        console.error('[VoiceContext] voice selection failed, speaking with default voice:', e);
+        speakNow();
+      });
+
+    return {
+      cancel: () => {
+        cancelledEarly = true;
+        inner?.cancel();
+      },
+    };
+  }, [currentPrefs]);
+
   const stop = useCallback(() => {
     TTS.stop().catch(() => {});
   }, []);
@@ -215,7 +258,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     <VoiceContext.Provider value={{
       voiceId, language, rate, pitch, autoSpeak, voices, voicesLoading,
       setVoice, setRate, setPitch, setAutoSpeak,
-      speak, speakSequence, stop, testVoice,
+      speak, speakSequence, speakTextWithWordProgress, stop, testVoice,
     }}>
       {children}
     </VoiceContext.Provider>

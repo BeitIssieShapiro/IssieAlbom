@@ -164,6 +164,88 @@ class TextToSpeechService {
   }
 
   /**
+   * Speak `text` as ONE utterance while reporting which word is currently
+   * being spoken, so the caller can highlight it.
+   *
+   * Splitting the text into one utterance per word (as speakSequence does)
+   * makes the engine pause at every word boundary, which sounds broken for a
+   * sentence. Here the whole string is spoken continuously and the native
+   * tts-progress event — AVSpeechSynthesizer's willSpeakRangeOfSpeechString —
+   * supplies the character range of each word as it is reached. Mapping that
+   * offset back to a word index gives per-word highlighting with natural
+   * prosody.
+   *
+   * Word indices match a /\s+/ split of the same text, so they line up with
+   * how TextElement splits a title for highlighting.
+   */
+  speakTextWithWordProgress(
+    text: string,
+    onIndexChange: (index: number) => void,
+    onDone: () => void
+  ): SpeechHandle {
+    this.markInitialized();
+    this.cancelActiveSequence();
+
+    // Start offset of each word, for mapping a character location to a word.
+    const wordStarts: number[] = [];
+    const re = /\S+/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) wordStarts.push(m.index);
+
+    const state = {
+      cancelled: false,
+      remove: () => {},
+      clear: () => onIndexChange(-1),
+    };
+    this.activeSequence = state;
+
+    const wordIndexForLocation = (location: number): number => {
+      // The last word whose start is at or before this location.
+      let idx = 0;
+      for (let i = 0; i < wordStarts.length; i++) {
+        if (wordStarts[i] <= location) idx = i;
+        else break;
+      }
+      return idx;
+    };
+
+    const onProgress = (event: { location: number }) => {
+      if (state.cancelled) return;
+      onIndexChange(wordIndexForLocation(event.location));
+    };
+
+    const onFinish = () => {
+      if (state.cancelled) return;
+      state.remove();
+      if (this.activeSequence === state) this.activeSequence = null;
+      onIndexChange(-1);
+      onDone();
+    };
+
+    const progressSub: any = Tts.addEventListener('tts-progress', onProgress);
+    const finishSub: any = Tts.addEventListener('tts-finish', onFinish);
+    state.remove = () => {
+      if (progressSub?.remove) progressSub.remove();
+      else Tts.removeAllListeners('tts-progress');
+      if (finishSub?.remove) finishSub.remove();
+      else Tts.removeAllListeners('tts-finish');
+    };
+
+    this.speak(text);
+
+    return {
+      cancel: () => {
+        if (state.cancelled) return;
+        state.cancelled = true;
+        state.remove();
+        if (this.activeSequence === state) this.activeSequence = null;
+        onIndexChange(-1);
+        Tts.stop().catch(() => {});
+      },
+    };
+  }
+
+  /**
    * Speak items one at a time, reporting the index before each and -1 when the
    * sequence ends or is cancelled. Only one sequence runs at a time.
    */
@@ -172,16 +254,7 @@ class TextToSpeechService {
     onIndexChange: (index: number) => void,
     onDone: () => void
   ): SpeechHandle {
-    // Sequences are driven synchronously off the tts-finish event, so mark the
-    // service ready up front rather than letting the first speak() await it.
-    // initialize() is idempotent and cheap once the flag is set.
-    if (!this.initialized) {
-      this.initialized = true;
-      Tts.getInitStatus().catch((error: unknown) =>
-        console.error('[TTS] not available:', error)
-      );
-    }
-
+    this.markInitialized();
     this.cancelActiveSequence();
 
     const state = {
@@ -237,6 +310,20 @@ class TextToSpeechService {
         Tts.stop().catch(() => {});
       },
     };
+  }
+
+  /**
+   * Speech driven by native events must start synchronously, so mark the
+   * service ready up front rather than letting the first speak() await
+   * initialization (which would delay the first word by a microtask hop).
+   * initialize() is idempotent and cheap once the flag is set.
+   */
+  private markInitialized(): void {
+    if (this.initialized) return;
+    this.initialized = true;
+    Tts.getInitStatus().catch((error: unknown) =>
+      console.error('[TTS] not available:', error)
+    );
   }
 
   /** Drop any in-flight sequence, clearing its highlight, without calling onDone. */

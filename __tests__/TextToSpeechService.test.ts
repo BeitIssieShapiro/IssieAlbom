@@ -105,6 +105,69 @@ describe('rate handling', () => {
   });
 });
 
+describe('speakTextWithWordProgress', () => {
+  // Speaking one word per utterance inserts an audible pause at every word
+  // boundary. Instead speak the whole string as ONE utterance and use the
+  // native tts-progress event (AVSpeechSynthesizer's
+  // willSpeakRangeOfSpeechString), which reports the character range of each
+  // word as it is spoken. Natural prosody, still word-by-word highlighting.
+  const TEXT = 'שלום כיתה א׳'; // offsets: שלום@0, כיתה@5, א׳@10
+
+  test('speaks the whole text as a single utterance', async () => {
+    TTS.speakTextWithWordProgress(TEXT, () => {}, jest.fn());
+    await Promise.resolve();
+    expect(anyTts.__getSpoken()).toEqual([TEXT]);
+  });
+
+  test('maps character offsets to word indices', async () => {
+    const indices: number[] = [];
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+    await Promise.resolve();
+
+    anyTts.__emitProgress(0, 4);   // שלום
+    anyTts.__emitProgress(5, 4);   // כיתה
+    anyTts.__emitProgress(10, 2);  // א׳
+    expect(indices).toEqual([0, 1, 2]);
+  });
+
+  test('an offset inside a word still maps to that word', async () => {
+    const indices: number[] = [];
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+    await Promise.resolve();
+
+    anyTts.__emitProgress(6, 2); // middle of כיתה
+    expect(indices).toEqual([1]);
+  });
+
+  test('clears the highlight and reports done when the utterance finishes', async () => {
+    const indices: number[] = [];
+    const onDone = jest.fn();
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), onDone);
+    await Promise.resolve();
+
+    anyTts.__emitProgress(0, 4);
+    anyTts.__emitFinish();
+    await Promise.resolve();
+
+    expect(indices[indices.length - 1]).toBe(-1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  test('cancel stops progress updates and never calls onDone', async () => {
+    const indices: number[] = [];
+    const onDone = jest.fn();
+    const handle = TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), onDone);
+    await Promise.resolve();
+
+    handle.cancel();
+    expect(indices[indices.length - 1]).toBe(-1);
+
+    anyTts.__emitProgress(5, 4);
+    expect(indices[indices.length - 1]).toBe(-1); // no new highlight after cancel
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
 describe('speakSequence', () => {
   test('speaks items in order, reporting each index, then done', async () => {
     const indices: number[] = [];

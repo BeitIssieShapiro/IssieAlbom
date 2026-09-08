@@ -304,12 +304,20 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
     if (tiles && tiles.words.length > 0) {
       // Highlight the tile being spoken. TilesElement highlights a tile when
       // word.originalIndices includes the highlighted index, so the first
-      // original index of each tile is what lights it up.
+      // original index of each tile is what lights it up. Tiles are genuinely
+      // separate utterances — a pause between them is correct.
       speakItemsWithHighlight(speakItems, i => tiles.words[i].originalIndices[0]);
     } else {
-      // Title: deriveSpeakItems split it per word using the same /\s+/ split
-      // TextElement uses, so the sequence index IS the word index.
-      speakItemsWithHighlight(speakItems, i => i);
+      // Title: speak it as ONE utterance so it reads as a natural sentence.
+      // One utterance per word would insert a pause at every word boundary.
+      // The word being spoken comes from the native tts-progress event
+      // instead, and its index matches TextElement's own /\s+/ split.
+      cancelSpeech();
+      speechHandle.current = voice.speakTextWithWordProgress(
+        speakItems.join(' '),
+        i => setCurrentWordIndex(i),
+        () => { speechHandle.current = null; }
+      );
     }
   }
 
