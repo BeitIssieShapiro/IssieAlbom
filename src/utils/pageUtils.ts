@@ -290,3 +290,28 @@ export function compileQueueToElements(queueElements: QueueElement[]): {
     backgroundPattern,
   };
 }
+
+/** Element id of the page title text — shared by the editor, card, and TTS. */
+export const PAGE_TITLE_ID = 'page_title_text';
+
+/**
+ * What the page should read aloud, in speaking order.
+ *
+ * Tiles and a title are mutually exclusive on a page (creating tiles deletes
+ * the title), but tiles take precedence if both somehow exist. Tile order
+ * follows tiles.words — the source order — not TilesElement's reversed render
+ * order, so RTL pages are read correctly.
+ *
+ * Returns null when the page has nothing to say.
+ */
+export function deriveSpeakItems(
+  tiles: SketchTiles | undefined,
+  titleText: SketchText | undefined
+): string[] | null {
+  if (tiles && tiles.words.length > 0) {
+    return tiles.words.map(w => w.text);
+  }
+  const title = titleText?.text?.trim();
+  if (title) return [title];
+  return null;
+}
