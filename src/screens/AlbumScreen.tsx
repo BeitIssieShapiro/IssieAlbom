@@ -476,12 +476,14 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
           {/* Auto-speak: a switch, not a button, so it reads as a setting
               rather than a second play control. */}
           <View style={[styles.autoSpeakCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
-            <MyIcon info={{
-              type: 'Ionicons',
-              name: voice.autoSpeak ? 'volume-high' : 'volume-mute',
-              size: 20,
-              color: voice.autoSpeak ? colors.primary : '#999',
-            }} />
+            <View style={styles.autoSpeakIcon}>
+              <MyIcon info={{
+                type: 'Ionicons',
+                name: voice.autoSpeak ? 'volume-high' : 'volume-mute',
+                size: 20,
+                color: voice.autoSpeak ? colors.primary : '#999',
+              }} />
+            </View>
             <Switch
               value={voice.autoSpeak}
               onValueChange={voice.setAutoSpeak}
@@ -906,9 +908,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.2)',
   },
+  // Fixed box so the glyph's own metrics cannot shift it against the switch.
+  autoSpeakIcon: {
+    width: 24,
+    height: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   autoSpeakSwitch: {
-    // Scale down slightly so the switch does not dominate the 50pt row
-    transform: [{ scale: 0.85 }],
+    // No scale transform here: scaling shrinks the switch visually but leaves
+    // its original layout box, so the icon beside it centres against a box
+    // taller than what is drawn and the two look misaligned.
+    marginVertical: 0,
   },
   viewModeButtonText: {
     fontSize: 24,
