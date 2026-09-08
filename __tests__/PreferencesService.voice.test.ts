@@ -33,14 +33,50 @@ test('a preferences file written before this feature loads with voice defaults',
   expect(await PreferencesService.getAutoSpeakOnPageOpen()).toBe(true);
 });
 
-test('voice preferences round-trip', async () => {
+test('voice preferences round-trip with a voice per language', async () => {
   await PreferencesService.setVoicePreferences({
-    voiceId: 'he-1', language: 'he-IL', rate: 0.7, pitch: 0.8,
+    voices: {
+      he: { voiceId: 'he-1', language: 'he-IL' },
+      en: { voiceId: 'en-1', language: 'en-US' },
+    },
+    rate: 0.7,
+    pitch: 0.8,
   });
 
   expect(await PreferencesService.getVoicePreferences()).toEqual({
-    voiceId: 'he-1', language: 'he-IL', rate: 0.7, pitch: 0.8,
+    voices: {
+      he: { voiceId: 'he-1', language: 'he-IL' },
+      en: { voiceId: 'en-1', language: 'en-US' },
+    },
+    rate: 0.7,
+    pitch: 0.8,
   });
+});
+
+test('a preferences file using the old single-voice shape is migrated', async () => {
+  // Before per-language voices, the file held one voiceId/language pair.
+  // Move it into the slot for its own language rather than discarding it.
+  mockFiles[FILE] = JSON.stringify({
+    theme: 'girly',
+    voice: { voiceId: 'he-1', language: 'he-IL', rate: 0.7, pitch: 0.8 },
+  });
+
+  const v = await PreferencesService.getVoicePreferences();
+  expect(v.voices.he).toEqual({ voiceId: 'he-1', language: 'he-IL' });
+  expect(v.rate).toBe(0.7);
+  expect(v.pitch).toBe(0.8);
+});
+
+test('an old file with no voice chosen migrates to empty slots', async () => {
+  mockFiles[FILE] = JSON.stringify({
+    theme: 'girly',
+    voice: { voiceId: null, language: null, rate: 0.3, pitch: 1.2 },
+  });
+
+  const v = await PreferencesService.getVoicePreferences();
+  expect(v.voices).toEqual({});
+  expect(v.rate).toBe(0.3);
+  expect(v.pitch).toBe(1.2);
 });
 
 test('setting voice preferences preserves the existing theme', async () => {

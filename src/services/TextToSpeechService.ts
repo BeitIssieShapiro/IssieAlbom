@@ -10,11 +10,26 @@ export interface SpeechHandle {
   cancel: () => void;
 }
 
+/** Languages the app can detect in page text and pick a voice for. */
+export type SpeechLanguage = 'he' | 'ar' | 'en';
+
+export const SPEECH_LANGUAGES: SpeechLanguage[] = ['he', 'ar', 'en'];
+
+export interface VoiceChoice {
+  voiceId: string;  // OS voice identifier
+  language: string; // BCP-47 tag of that voice, e.g. "he-IL"
+}
+
 export interface VoicePreferences {
-  voiceId: string | null;   // OS voice identifier, null = system default
-  language: string | null;  // BCP-47 tag of the chosen voice, e.g. "he-IL"
-  rate: number;             // 0.3 slow / 0.5 normal / 0.7 fast
-  pitch: number;            // 0.8 low / 1.0 normal / 1.2 high
+  /**
+   * Chosen voice per language. Page text can be in any of these regardless of
+   * the UI language, so one global voice is not enough — a Hebrew page must be
+   * read by a Hebrew voice even when the user last picked an English one.
+   * A missing entry means "use the first installed voice for that language".
+   */
+  voices: Partial<Record<SpeechLanguage, VoiceChoice>>;
+  rate: number;   // 0.3 slow / 0.5 normal / 0.7 fast — global, not per language
+  pitch: number;  // 0.8 low / 1.0 normal / 1.2 high — global, not per language
 }
 
 class TextToSpeechService {
@@ -145,14 +160,21 @@ class TextToSpeechService {
     await this.setRate(preferred.rate);
     await this.setPitch(preferred.pitch);
 
-    if (preferred.voiceId && preferred.language?.toLowerCase().startsWith(lang.toLowerCase())) {
-      await this.setLanguage(preferred.language);
-      await this.setVoice(preferred.voiceId);
+    const key = lang.toLowerCase() as SpeechLanguage;
+    const voices = await this.getAvailableVoices();
+
+    // The slot the user chose for this language — but only if that voice is
+    // still installed. A voice can disappear when the user removes it in iOS
+    // Settings, and asking for a missing identifier gives silence.
+    const chosen = preferred.voices?.[key];
+    if (chosen && voices.some(v => v.id === chosen.voiceId)) {
+      await this.setLanguage(chosen.language);
+      await this.setVoice(chosen.voiceId);
       return;
     }
 
-    const voices = await this.getAvailableVoices();
-    const match = voices.find(v => v.language?.toLowerCase().startsWith(lang.toLowerCase()));
+    // Nothing chosen (or it is gone) — first installed voice for the language.
+    const match = voices.find(v => v.language?.toLowerCase().startsWith(key));
     if (match) {
       await this.setLanguage(match.language);
       await this.setVoice(match.id);

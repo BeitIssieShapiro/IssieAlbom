@@ -16,7 +16,7 @@ const VOICES = [
 ];
 
 const prefs = (over: Partial<VoicePreferences> = {}): VoicePreferences => ({
-  voiceId: null, language: null, rate: 0.5, pitch: 1.0, ...over,
+  voices: {}, rate: 0.5, pitch: 1.0, ...over,
 });
 
 beforeEach(() => {
@@ -26,22 +26,50 @@ beforeEach(() => {
 });
 
 describe('pickVoiceForLanguage', () => {
-  test('keeps the preferred voice when it matches the detected language', async () => {
-    await TTS.pickVoiceForLanguage('he', prefs({ voiceId: 'he-1', language: 'he-IL' }));
+  // Voices are chosen per language: a Hebrew page uses the Hebrew slot even if
+  // the user was last configuring English. Each slot holds the voice id and
+  // its full BCP-47 tag.
+  test('uses the slot for the detected language', async () => {
+    await TTS.pickVoiceForLanguage('he', prefs({
+      voices: {
+        he: { voiceId: 'he-2', language: 'he-IL' },
+        en: { voiceId: 'en-1', language: 'en-US' },
+      },
+    }));
+    expect(anyTts.__getCalls().voice).toEqual(['he-2']);
+    expect(anyTts.__getCalls().language).toEqual(['he-IL']);
+  });
+
+  test('a slot for another language is ignored', async () => {
+    // Only English is configured, but the text is Hebrew — fall back to the
+    // first installed Hebrew voice, not the English one.
+    await TTS.pickVoiceForLanguage('he', prefs({
+      voices: { en: { voiceId: 'en-1', language: 'en-US' } },
+    }));
     expect(anyTts.__getCalls().voice).toEqual(['he-1']);
     expect(anyTts.__getCalls().language).toEqual(['he-IL']);
   });
 
-  test('replaces a non-matching preferred voice with a same-language voice', async () => {
-    await TTS.pickVoiceForLanguage('he', prefs({ voiceId: 'en-1', language: 'en-US' }));
+  test('an empty slot falls back to the first installed voice for that language', async () => {
+    await TTS.pickVoiceForLanguage('he', prefs());
     expect(anyTts.__getCalls().voice).toEqual(['he-1']);
     expect(anyTts.__getCalls().language).toEqual(['he-IL']);
   });
 
   test('falls back to setting the language only when no voice matches', async () => {
-    await TTS.pickVoiceForLanguage('ar', prefs({ voiceId: 'en-1', language: 'en-US' }));
+    await TTS.pickVoiceForLanguage('ar', prefs({
+      voices: { en: { voiceId: 'en-1', language: 'en-US' } },
+    }));
     expect(anyTts.__getCalls().voice).toEqual([]);
     expect(anyTts.__getCalls().language).toEqual(['ar']);
+  });
+
+  test('a stale slot naming an uninstalled voice falls back gracefully', async () => {
+    await TTS.pickVoiceForLanguage('he', prefs({
+      voices: { he: { voiceId: 'he-removed', language: 'he-IL' } },
+    }));
+    // he-removed is not in the installed list, so use an installed Hebrew voice
+    expect(anyTts.__getCalls().voice).toEqual(['he-1']);
   });
 
   test('applies pitch natively and carries rate to the next utterance', async () => {

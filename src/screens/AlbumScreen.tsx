@@ -490,7 +490,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
               trackColor={{ false: '#D1D1D6', true: colors.primary }}
               thumbColor="#FFF"
               ios_backgroundColor="#D1D1D6"
-              style={styles.autoSpeakSwitch}
+              style={[styles.autoSpeakSwitch, {alignSelf:"center"}]}
               accessibilityLabel={t('voice.autoSpeak')}
             />
           </View>

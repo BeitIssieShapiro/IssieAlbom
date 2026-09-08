@@ -8,11 +8,41 @@ const PREFERENCES_FILE = `${RNFS.DocumentDirectoryPath}/preferences.json`;
 export type { VoicePreferences };
 
 export const DEFAULT_VOICE_PREFERENCES: VoicePreferences = {
-  voiceId: null,
-  language: null,
+  voices: {},
   rate: 0.5,
   pitch: 1.0,
 };
+
+/** The pre-per-language shape, kept only so old files can be migrated. */
+interface LegacyVoicePreferences {
+  voiceId?: string | null;
+  language?: string | null;
+  rate?: number;
+  pitch?: number;
+}
+
+/**
+ * Accept both the current per-language shape and the older single-voice one.
+ * A legacy voice is moved into the slot for its own language so a user who
+ * already picked one does not silently lose it.
+ */
+function normalizeVoicePreferences(stored: unknown): VoicePreferences {
+  const s = (stored ?? {}) as VoicePreferences & LegacyVoicePreferences;
+
+  const rate = s.rate ?? DEFAULT_VOICE_PREFERENCES.rate;
+  const pitch = s.pitch ?? DEFAULT_VOICE_PREFERENCES.pitch;
+
+  if (s.voices) return { voices: s.voices, rate, pitch };
+
+  const voices: VoicePreferences['voices'] = {};
+  if (s.voiceId && s.language) {
+    const key = s.language.split('-')[0].toLowerCase();
+    if (key === 'he' || key === 'ar' || key === 'en') {
+      voices[key] = { voiceId: s.voiceId, language: s.language };
+    }
+  }
+  return { voices, rate, pitch };
+}
 
 export interface Preferences {
   theme: ThemeName;
@@ -113,7 +143,7 @@ export const PreferencesService = {
    */
   async getVoicePreferences(): Promise<VoicePreferences> {
     const preferences = await this.loadPreferences();
-    return { ...DEFAULT_VOICE_PREFERENCES, ...(preferences.voice ?? {}) };
+    return normalizeVoicePreferences(preferences.voice);
   },
 
   /**

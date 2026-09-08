@@ -1,17 +1,18 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback } from 'react';
-import TTS, { Voice, SpeechHandle, VoicePreferences } from '../services/TextToSpeechService';
+import TTS, { Voice, SpeechHandle, VoicePreferences, SpeechLanguage, VoiceChoice } from '../services/TextToSpeechService';
 import { PreferencesService, DEFAULT_VOICE_PREFERENCES } from '../services/PreferencesService';
 import { detectLanguageFromText } from '../utils/languageDetection';
 
 export interface VoiceContextValue {
-  voiceId: string | null;
-  language: string | null;
+  /** Chosen voice per language; a missing entry means "OS default". */
+  selectedVoices: Partial<Record<SpeechLanguage, VoiceChoice>>;
   rate: number;
   pitch: number;
   autoSpeak: boolean;
-  voices: Voice[];
+  /** Every voice installed on the device. */
+  availableVoices: Voice[];
   voicesLoading: boolean;
-  setVoice: (voiceId: string, language: string) => void;
+  setVoice: (lang: SpeechLanguage, voiceId: string, voiceLanguage: string) => void;
   setRate: (rate: number) => void;
   setPitch: (pitch: number) => void;
   setAutoSpeak: (on: boolean) => void;
@@ -35,25 +36,23 @@ const VoiceContext = createContext<VoiceContextValue | null>(null);
 const NO_OP_HANDLE: SpeechHandle = { cancel: () => {} };
 
 export function VoiceProvider({ children }: { children: React.ReactNode }) {
-  const [voiceId, setVoiceIdState] = useState<string | null>(DEFAULT_VOICE_PREFERENCES.voiceId);
-  const [language, setLanguageState] = useState<string | null>(DEFAULT_VOICE_PREFERENCES.language);
+  const [voicesByLang, setVoicesByLangState] =
+    useState<Partial<Record<SpeechLanguage, VoiceChoice>>>(DEFAULT_VOICE_PREFERENCES.voices);
   const [rate, setRateState] = useState(DEFAULT_VOICE_PREFERENCES.rate);
   const [pitch, setPitchState] = useState(DEFAULT_VOICE_PREFERENCES.pitch);
   const [autoSpeak, setAutoSpeakState] = useState(true);
-  const [voices, setVoices] = useState<Voice[]>([]);
+  const [availableVoices, setAvailableVoices] = useState<Voice[]>([]);
   const [voicesLoading, setVoicesLoading] = useState(true);
 
   // Refs mirror every value read inside speak/speakSequence, which run from
   // timers and from callbacks handed to child components. Reading state
   // directly there would capture stale values (see CLAUDE.md).
-  const voiceIdRef = useRef(voiceId);
-  const languageRef = useRef(language);
+  const voicesByLangRef = useRef(voicesByLang);
   const rateRef = useRef(rate);
   const pitchRef = useRef(pitch);
   const autoSpeakRef = useRef(autoSpeak);
 
-  useEffect(() => { voiceIdRef.current = voiceId; }, [voiceId]);
-  useEffect(() => { languageRef.current = language; }, [language]);
+  useEffect(() => { voicesByLangRef.current = voicesByLang; }, [voicesByLang]);
   useEffect(() => { rateRef.current = rate; }, [rate]);
   useEffect(() => { pitchRef.current = pitch; }, [pitch]);
   useEffect(() => { autoSpeakRef.current = autoSpeak; }, [autoSpeak]);
@@ -70,25 +69,24 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
         ]);
         if (cancelled) return;
 
-        voiceIdRef.current = prefs.voiceId;
-        languageRef.current = prefs.language;
+        voicesByLangRef.current = prefs.voices;
         rateRef.current = prefs.rate;
         pitchRef.current = prefs.pitch;
         autoSpeakRef.current = auto;
 
-        setVoiceIdState(prefs.voiceId);
-        setLanguageState(prefs.language);
+        setVoicesByLangState(prefs.voices);
         setRateState(prefs.rate);
         setPitchState(prefs.pitch);
         setAutoSpeakState(auto);
 
         await TTS.initialize();
-        if (prefs.language) await TTS.setLanguage(prefs.language);
-        if (prefs.voiceId) await TTS.setVoice(prefs.voiceId);
+        // No voice is applied up front: the right one depends on the language
+        // of whatever page is spoken, resolved per utterance by
+        // pickVoiceForLanguage.
 
         const list = await TTS.getAvailableVoices();
         if (cancelled) return;
-        setVoices(list);
+        setAvailableVoices(list);
       } catch (error) {
         console.error('[VoiceContext] init failed:', error);
       } finally {
@@ -100,8 +98,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const currentPrefs = useCallback((): VoicePreferences => ({
-    voiceId: voiceIdRef.current,
-    language: languageRef.current,
+    voices: voicesByLangRef.current,
     rate: rateRef.current,
     pitch: pitchRef.current,
   }), []);
@@ -112,13 +109,16 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     );
   }, [currentPrefs]);
 
-  const setVoice = useCallback((id: string, lang: string) => {
-    voiceIdRef.current = id;
-    languageRef.current = lang;
-    setVoiceIdState(id);
-    setLanguageState(lang);
-    TTS.setLanguage(lang);
-    TTS.setVoice(id);
+  /**
+   * Choose the voice used for `lang` (the language detected in page text).
+   * `voiceLanguage` is the voice's own BCP-47 tag, e.g. "he-IL" for lang "he".
+   */
+  const setVoice = useCallback((lang: SpeechLanguage, voiceId: string, voiceLanguage: string) => {
+    const next = { ...voicesByLangRef.current, [lang]: { voiceId, language: voiceLanguage } };
+    voicesByLangRef.current = next;
+    setVoicesByLangState(next);
+    // Not applied to the engine here — the next utterance resolves its own
+    // voice from the detected language.
     persist();
   }, [persist]);
 
@@ -256,7 +256,7 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <VoiceContext.Provider value={{
-      voiceId, language, rate, pitch, autoSpeak, voices, voicesLoading,
+      selectedVoices: voicesByLang, rate, pitch, autoSpeak, availableVoices, voicesLoading,
       setVoice, setRate, setPitch, setAutoSpeak,
       speak, speakSequence, speakTextWithWordProgress, stop, testVoice,
     }}>

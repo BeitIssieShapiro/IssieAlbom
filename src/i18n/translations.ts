@@ -160,6 +160,12 @@ interface Translations {
     none: string;
     speak: string;
     autoSpeak: string;
+    noVoiceInstalled: string;
+    language: {
+      he: string;
+      ar: string;
+      en: string;
+    };
   };
 
   // About Screen
@@ -427,6 +433,12 @@ export const translations: Record<LanguageCode, Translations> = {
       none: 'ברירת מחדל',
       speak: 'הקרא',
       autoSpeak: 'הקראה אוטומטית בפתיחת עמוד',
+      noVoiceInstalled: 'לא מותקן קול לשפה זו',
+      language: {
+        he: 'עברית',
+        ar: 'ערבית',
+        en: 'אנגלית',
+      },
     },
 
     about: {
@@ -683,6 +695,12 @@ export const translations: Record<LanguageCode, Translations> = {
       none: 'Default',
       speak: 'Read aloud',
       autoSpeak: 'Read aloud when a page opens',
+      noVoiceInstalled: 'No voice installed for this language',
+      language: {
+        he: 'Hebrew',
+        ar: 'Arabic',
+        en: 'English',
+      },
     },
 
     about: {
@@ -939,6 +957,12 @@ export const translations: Record<LanguageCode, Translations> = {
       none: 'افتراضي',
       speak: 'اقرأ بصوت عالٍ',
       autoSpeak: 'القراءة تلقائياً عند فتح الصفحة',
+      noVoiceInstalled: 'لا يوجد صوت مثبت لهذه اللغة',
+      language: {
+        he: 'العبرية',
+        ar: 'العربية',
+        en: 'الإنجليزية',
+      },
     },
 
     about: {
