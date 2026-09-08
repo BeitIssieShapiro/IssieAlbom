@@ -44,38 +44,64 @@ describe('pickVoiceForLanguage', () => {
     expect(anyTts.__getCalls().language).toEqual(['ar']);
   });
 
-  test('applies rate and pitch every time', async () => {
+  test('applies pitch natively and carries rate to the next utterance', async () => {
     await TTS.pickVoiceForLanguage('en', prefs({ rate: 0.7, pitch: 0.8 }));
-    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.7, undefined);
     expect(anyTts.__getCalls().pitch).toEqual([0.8]);
+    // Rate cannot go through setDefaultRate (unreachable BOOL* arg), so it is
+    // stored and applied per-utterance instead.
+    await TTS.speak('hi');
+    expect(anyTts.speak).toHaveBeenCalledWith('hi', { rate: 0.7 });
   });
 });
 
-describe('setRate native signature', () => {
-  // The native method is setDefaultRate:skipTransform:resolve:reject: where
-  // skipTransform is (BOOL *) — a POINTER. Two separate failures are possible:
+describe('rate handling', () => {
+  // setDefaultRate declares skipTransform as (BOOL *) — a POINTER. The
+  // TurboModule interop layer (RCTInteropTurboModule.mm) has cases for
+  // @encode(BOOL) and other primitives but NONE for pointer-to-BOOL, so it
+  // falls through to `throw ... "Objective C type BOOL is unsupported"`.
+  // That means NO JS value can satisfy the argument — not true, not false,
+  // not undefined. The method is simply unreachable from JS here.
   //
-  //  1. Passing only the rate leaves skipTransform unbound, shifting the
-  //     promise blocks into the wrong parameter slots. The native reject path
-  //     then sends -localizedDescription to a block → NSInvalidArgumentException.
-  //  2. Passing a JS boolean makes the bridge try to convert it to BOOL*.
-  //     RCTConvert has no converter for pointer types, so it throws
-  //     "Objective C type BOOL is unsupported".
-  //
-  // Only null/undefined threads the needle: it fills the slot (fixing 1) and
-  // passes as a null pointer without conversion (fixing 2). skipTransform is
-  // marked "not used" natively, so a null pointer is harmless.
-  test('passes undefined for the BOOL* skipTransform slot', async () => {
-    await TTS.setRate(0.5);
-    expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0]).toHaveLength(2);
-    expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0][0]).toBe(0.5);
-    expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0][1]).toBeUndefined();
+  // Instead the rate travels per-utterance: speak() takes an NSDictionary
+  // params argument that the native code reads `rate` from, and NSDictionary
+  // converts fine. So setRate only records the value and speak() applies it.
+  test('setRate does not call the unreachable native setDefaultRate', async () => {
+    await TTS.setRate(0.7);
+    expect(NativeModules.TextToSpeech.setDefaultRate).not.toHaveBeenCalled();
   });
 
-  test('never passes a boolean, which the bridge cannot convert to BOOL*', async () => {
-    await TTS.setRate(0.5);
-    const skipTransform = NativeModules.TextToSpeech.setDefaultRate.mock.calls[0][1];
-    expect(typeof skipTransform).not.toBe('boolean');
+  test('speak applies the stored rate through speak params', async () => {
+    await TTS.setRate(0.7);
+    await TTS.speak('hello');
+    expect(anyTts.speak).toHaveBeenCalledWith('hello', { rate: 0.7 });
+  });
+
+  test('sequences carry the rate on every utterance', async () => {
+    await TTS.setRate(0.3);
+    TTS.speakSequence(['one', 'two'], () => {}, jest.fn());
+    await Promise.resolve();
+    expect(anyTts.speak).toHaveBeenLastCalledWith('one', { rate: 0.3 });
+
+    anyTts.__emitFinish();
+    await Promise.resolve();
+    expect(anyTts.speak).toHaveBeenLastCalledWith('two', { rate: 0.3 });
+  });
+
+  test('a rate outside the native bounds is clamped, since native rejects it', async () => {
+    // Native requires rate > AVSpeechUtteranceMinimumSpeechRate (0.0) and
+    // < AVSpeechUtteranceMaximumSpeechRate (1.0), strictly, or it rejects
+    // the promise with "bad_rate".
+    await TTS.setRate(0);
+    await TTS.speak('a');
+    const [, params] = anyTts.speak.mock.calls[anyTts.speak.mock.calls.length - 1];
+    expect(params.rate).toBeGreaterThan(0);
+    expect(params.rate).toBeLessThan(1);
+
+    await TTS.setRate(5);
+    await TTS.speak('b');
+    const [, params2] = anyTts.speak.mock.calls[anyTts.speak.mock.calls.length - 1];
+    expect(params2.rate).toBeLessThan(1);
+    expect(params2.rate).toBeGreaterThan(0);
   });
 });
 

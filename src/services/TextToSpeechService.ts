@@ -1,5 +1,4 @@
 import Tts from 'react-native-tts';
-import { NativeModules } from 'react-native';
 
 export interface Voice {
   id: string;
@@ -21,6 +20,8 @@ export interface VoicePreferences {
 class TextToSpeechService {
   private initialized = false;
   private voicesCache: Voice[] | null = null;
+  // Applied per-utterance via speak params — see setRate for why.
+  private rate = 0.5;
   // `clear` lets a superseding sequence drop the previous one's highlight.
   private activeSequence: {
     cancelled: boolean;
@@ -45,7 +46,12 @@ class TextToSpeechService {
     // unconditionally would delay every utterance by an extra microtask hop.
     if (!this.initialized) await this.initialize();
     try {
-      Tts.speak(text);
+      // Rate rides along per-utterance because setDefaultRate is unreachable
+      // from JS (see setRate). The library's Options type demands iosVoiceId
+      // and androidParams alongside rate, but the native code reads each key
+      // independently and the JS wrapper forwards the object untouched, so a
+      // rate-only object is correct at runtime. Cast past the too-strict type.
+      Tts.speak(text, { rate: this.rate } as any);
     } catch (error) {
       console.error('[TTS] speak failed:', error);
     }
@@ -60,30 +66,34 @@ class TextToSpeechService {
     }
   }
 
+  /**
+   * Record the speech rate. This deliberately does NOT call the native
+   * setDefaultRate.
+   *
+   * setDefaultRate declares its second parameter as `skipTransform:(BOOL *)` —
+   * a POINTER to BOOL. The TurboModule interop layer
+   * (RCTInteropTurboModule.mm) converts @encode(BOOL) and the other
+   * primitives, but has no case for pointer-to-BOOL, so any call falls through
+   * to `throw ... "Objective C type BOOL is unsupported"`. No JS value can
+   * satisfy that argument — true, false and undefined all fail — which makes
+   * the method unreachable from JS in this library version.
+   *
+   * The rate is applied per-utterance instead: speak() takes an NSDictionary
+   * `params` argument whose `rate` key the native code reads, and NSDictionary
+   * converts without trouble. See speak() below.
+   */
   async setRate(rate: number): Promise<void> {
-    try {
-      // Native signature is setDefaultRate:skipTransform:resolve:reject: where
-      // skipTransform is (BOOL *) — a pointer, not a primitive. Two distinct
-      // failures are possible here, and only `undefined` avoids both:
-      //
-      //   setDefaultRate(rate)         → skipTransform unbound, so the promise
-      //                                  blocks shift into the wrong slots and
-      //                                  the native reject path sends
-      //                                  -localizedDescription to a block →
-      //                                  NSInvalidArgumentException crash.
-      //   setDefaultRate(rate, false)  → the bridge tries to convert a JS
-      //                                  boolean to BOOL*; RCTConvert has no
-      //                                  converter for pointer types →
-      //                                  "Objective C type BOOL is unsupported".
-      //
-      // `undefined` fills the argument slot and arrives as a null pointer with
-      // no conversion attempted. skipTransform is marked "not used" natively on
-      // iOS (it exists to match the Android signature), so null is harmless.
-      // This mirrors how the library's own wrapper calls stop()/pause().
-      await NativeModules.TextToSpeech.setDefaultRate(rate, undefined);
-    } catch (error) {
-      console.error('[TTS] setRate failed:', error);
-    }
+    this.rate = this.clampRate(rate);
+  }
+
+  /**
+   * Native requires rate strictly between AVSpeechUtteranceMinimumSpeechRate
+   * (0.0) and AVSpeechUtteranceMaximumSpeechRate (1.0); anything else makes
+   * speak() reject with "bad_rate" and nothing is spoken.
+   */
+  private clampRate(rate: number): number {
+    if (!Number.isFinite(rate)) return 0.5;
+    return Math.min(Math.max(rate, 0.01), 0.99);
   }
 
   async setPitch(pitch: number): Promise<void> {
