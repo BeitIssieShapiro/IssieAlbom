@@ -873,6 +873,9 @@ const styles = StyleSheet.create({
     top: HEADER_HEIGHT + 8,
     left: 16,
     flexDirection: 'row',
+    // Without this the row defaults to align-items: stretch, which leaves the
+    // auto-speak card sitting higher than the fixed-height round buttons.
+    alignItems: 'center',
     gap: 8,
     zIndex: 1100,
   },
