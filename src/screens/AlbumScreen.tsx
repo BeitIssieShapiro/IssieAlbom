@@ -6,6 +6,7 @@ import {
   View,
   Dimensions,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
 import { RTLAlertStatic } from '../components/RTLAlert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -472,18 +473,25 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
               <MyIcon info={{ type: 'Ionicons', name: 'volume-high', size: 22, color: '#FFF' }} />
             </TouchableOpacity>
           )}
-          <TouchableOpacity
-            style={styles.viewModeButton}
-            onPress={() => voice.setAutoSpeak(!voice.autoSpeak)}
-            accessibilityLabel={t('voice.autoSpeak')}
-          >
+          {/* Auto-speak: a switch, not a button, so it reads as a setting
+              rather than a second play control. */}
+          <View style={[styles.autoSpeakCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
             <MyIcon info={{
               type: 'Ionicons',
               name: voice.autoSpeak ? 'volume-high' : 'volume-mute',
-              size: 22,
-              color: voice.autoSpeak ? '#007AFF' : '#999',
+              size: 20,
+              color: voice.autoSpeak ? colors.primary : '#999',
             }} />
-          </TouchableOpacity>
+            <Switch
+              value={voice.autoSpeak}
+              onValueChange={voice.setAutoSpeak}
+              trackColor={{ false: '#D1D1D6', true: colors.primary }}
+              thumbColor="#FFF"
+              ios_backgroundColor="#D1D1D6"
+              style={styles.autoSpeakSwitch}
+              accessibilityLabel={t('voice.autoSpeak')}
+            />
+          </View>
           {(viewModeDirty || viewModeCanRedo) && (
             <>
               <TouchableOpacity
@@ -882,6 +890,22 @@ const styles = StyleSheet.create({
   },
   speakButton: {
     backgroundColor: '#34A853',
+  },
+  // Matches viewModeButton's height and shadow so it sits level in the row,
+  // but reads as a labelled setting rather than another tappable action.
+  autoSpeakCard: {
+    height: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 25,
+    borderWidth: 1,
+    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.2)',
+  },
+  autoSpeakSwitch: {
+    // Scale down slightly so the switch does not dominate the 50pt row
+    transform: [{ scale: 0.85 }],
   },
   viewModeButtonText: {
     fontSize: 24,
