@@ -46,8 +46,21 @@ describe('pickVoiceForLanguage', () => {
 
   test('applies rate and pitch every time', async () => {
     await TTS.pickVoiceForLanguage('en', prefs({ rate: 0.7, pitch: 0.8 }));
-    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.7);
+    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.7, false);
     expect(anyTts.__getCalls().pitch).toEqual([0.8]);
+  });
+});
+
+describe('setRate native signature', () => {
+  // The native method is setDefaultRate:skipTransform:resolve:reject:. Calling
+  // it with only the rate leaves skipTransform unbound, which shifts the
+  // promise blocks into the wrong parameter slots — the native reject path then
+  // sends -localizedDescription to a block and the app crashes with
+  // NSInvalidArgumentException. Both arguments are mandatory.
+  test('passes skipTransform so the promise blocks are not shifted', async () => {
+    await TTS.setRate(0.5);
+    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.5, false);
+    expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0]).toHaveLength(2);
   });
 });
 

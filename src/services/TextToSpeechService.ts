@@ -62,9 +62,14 @@ class TextToSpeechService {
 
   async setRate(rate: number): Promise<void> {
     try {
-      // Call native directly — the react-native-tts JS wrapper passes an extra
-      // boolean arg that causes a bridge type error on iOS (BOOL* vs float).
-      await NativeModules.TextToSpeech.setDefaultRate(rate);
+      // Native signature is setDefaultRate:skipTransform:resolve:reject:, so
+      // BOTH arguments are mandatory. Passing only the rate leaves
+      // skipTransform unbound and shifts the promise blocks into the wrong
+      // parameter slots; the native reject path then sends
+      // -localizedDescription to a block and the app crashes. skipTransform is
+      // marked "not used" natively on iOS — it exists to match the Android
+      // signature — so the value itself is irrelevant.
+      await NativeModules.TextToSpeech.setDefaultRate(rate, false);
     } catch (error) {
       console.error('[TTS] setRate failed:', error);
     }
