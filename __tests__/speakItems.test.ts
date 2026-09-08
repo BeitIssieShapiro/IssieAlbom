@@ -26,8 +26,20 @@ test('tiles are spoken in source order, not reversed for RTL', () => {
   expect(deriveSpeakItems(tiles(['שלום', 'עולם']), undefined)).toEqual(['שלום', 'עולם']);
 });
 
-test('a title alone becomes a single item', () => {
-  expect(deriveSpeakItems(undefined, title('Hello world'))).toEqual(['Hello world']);
+// A title is spoken word-by-word, not as one utterance, so each word can be
+// highlighted as it is read — matching how recorded audio highlights the title
+// via wordTimings. TextElement splits the title on /\s+/ and highlights index
+// N, so the spoken items must line up with that same split.
+test('a title is split into words so each can be highlighted', () => {
+  expect(deriveSpeakItems(undefined, title('Hello world'))).toEqual(['Hello', 'world']);
+});
+
+test('a single-word title is one item', () => {
+  expect(deriveSpeakItems(undefined, title('Hello'))).toEqual(['Hello']);
+});
+
+test('title splitting collapses runs of whitespace, matching TextElement', () => {
+  expect(deriveSpeakItems(undefined, title('a   b\nc'))).toEqual(['a', 'b', 'c']);
 });
 
 test('tiles win over a title if both are somehow present', () => {
@@ -44,6 +56,16 @@ test('an empty title counts as no title', () => {
 
 test('tiles with no words fall through to the title', () => {
   expect(deriveSpeakItems(tiles([]), title('Fallback'))).toEqual(['Fallback']);
+});
+
+test('tiles win over a title and keep multi-word tile text intact', () => {
+  // A tile may hold merged words; that tile is one utterance, unlike a title
+  // which splits per word.
+  const merged: any = {
+    ...tiles(['a']),
+    words: [{ text: 'two words', originalIndices: [0, 1] }],
+  };
+  expect(deriveSpeakItems(merged, undefined)).toEqual(['two words']);
 });
 
 test('neither tiles nor title yields null', () => {

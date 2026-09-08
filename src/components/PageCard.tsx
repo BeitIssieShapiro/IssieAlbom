@@ -259,6 +259,19 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
   const hasAudio = !!pageAudio?.audioPath;
   const canSpeak = hasAudio || speakItems !== null;
 
+  // TextElement highlights the title word-by-word only when it is given
+  // wordTimings; with an empty list it highlights the whole title instead.
+  // A TTS-read title has no recording and so no real timings, so synthesise
+  // one entry per word. Only the array's length matters here — the highlight
+  // position comes from currentWordIndex, which the speech sequence drives —
+  // so the startTime values are unused placeholders.
+  const ttsWordTimings = useMemo(() => {
+    if (hasAudio || !titleText || !speakItems) return undefined;
+    return speakItems.map((word, i): WordTiming => ({ word, startTime: i }));
+  }, [hasAudio, titleText, speakItems]);
+
+  const effectiveWordTimings = pageAudio?.wordTimings ?? ttsWordTimings;
+
   // The carousel keeps three cards mounted, so every card would report here and
   // the last render would win. autoPlayAudio is already "this card is active",
   // so only the active card reports.
@@ -294,7 +307,9 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
       // original index of each tile is what lights it up.
       speakItemsWithHighlight(speakItems, i => tiles.words[i].originalIndices[0]);
     } else {
-      speakItemsWithHighlight(speakItems, () => -1);
+      // Title: deriveSpeakItems split it per word using the same /\s+/ split
+      // TextElement uses, so the sequence index IS the word index.
+      speakItemsWithHighlight(speakItems, i => i);
     }
   }
 
@@ -531,7 +546,7 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
 
             // Word highlighting for audio playback
             currentWordIndex={currentWordIndex}
-            wordTimings={pageAudio?.wordTimings}
+            wordTimings={effectiveWordTimings}
 
             // View mode - no editing/moving UI
             isViewMode={true}

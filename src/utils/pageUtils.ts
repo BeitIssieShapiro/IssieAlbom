@@ -298,9 +298,15 @@ export const PAGE_TITLE_ID = 'page_title_text';
  * What the page should read aloud, in speaking order.
  *
  * Tiles and a title are mutually exclusive on a page (creating tiles deletes
- * the title), but tiles take precedence if both somehow exist. Tile order
- * follows tiles.words — the source order — not TilesElement's reversed render
- * order, so RTL pages are read correctly.
+ * the title), but tiles take precedence if both somehow exist.
+ *
+ * Each returned item is one utterance, and one highlight step:
+ *  - Tiles yield one item per tile, in tiles.words source order — NOT
+ *    TilesElement's reversed render order — so RTL pages read correctly. A
+ *    tile holding merged words stays a single item.
+ *  - A title is split on /\s+/, one item per word, matching how TextElement
+ *    splits it for highlighting. Speaking the title as one utterance would
+ *    leave nothing to highlight word-by-word.
  *
  * Returns null when the page has nothing to say.
  */
@@ -312,6 +318,6 @@ export function deriveSpeakItems(
     return tiles.words.map(w => w.text);
   }
   const title = titleText?.text?.trim();
-  if (title) return [title];
+  if (title) return title.split(/\s+/);
   return null;
 }

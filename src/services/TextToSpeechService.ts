@@ -129,8 +129,6 @@ class TextToSpeechService {
         name: v.name ?? v.id,
         language: v.language,
       }));
-      console.log('[HL-PROBE] available voices:', this.voicesCache.length,
-        this.voicesCache.slice(0, 5).map(v => `${v.name}/${v.language}`).join(', '));
       return this.voicesCache;
     } catch (error) {
       console.error('[TTS] getAvailableVoices failed:', error);
@@ -210,7 +208,6 @@ class TextToSpeechService {
     };
 
     const onFinish = () => {
-      console.log('[HL-PROBE] tts-finish received, cancelled=', state.cancelled, 'index=', index);
       if (state.cancelled) return;
       index += 1;
       if (index >= items.length) {
