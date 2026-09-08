@@ -57,6 +57,7 @@ export interface SketchText extends ElementBase {
     pendingPageHeightIncrease?: number;
     tempTop2CursorHeight?: number;
     isEmoji?: boolean; // Flag to mark emojis as directly draggable
+    addedInView?: boolean; // true = added in view mode; coordinates are left-anchored even when rtl
     rotation?: number; // Rotation in degrees (0-360)
 }
 

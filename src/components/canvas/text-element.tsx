@@ -100,6 +100,10 @@ function TextElement({
     //     console.log("text ",text)
     // }
     const horizontalLines = table ? calcEffectiveHorizontalLines(table, canvasHeight, texts) : [];
+    // Emojis added in view mode are positioned by ViewModeEmojiOverlay, which is
+    // unconditionally left-anchored (left: x). Their stored x is a left edge even when
+    // rtl is set, so the rtl right-anchoring below must not apply to them.
+    const leftAnchored = !!(text.isEmoji && text.addedInView);
     const posStyle: any = table ?
         {
             position: "absolute",
@@ -115,11 +119,11 @@ function TextElement({
         } :
         {
             position: "absolute",
-            ...(text.rtl ?
+            ...(text.rtl && !leftAnchored ?
                 { right: actualWidth - text.x * ratio }
                 : { left: text.x * ratio }),
             top: text.y * ratio,
-            maxWidth: text.rtl ? text.x * ratio - 3 :
+            maxWidth: text.rtl && !leftAnchored ? text.x * ratio - 3 :
                 actualWidth - text.x * ratio - 3,
         };
 
