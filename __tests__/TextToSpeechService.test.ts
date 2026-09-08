@@ -75,25 +75,20 @@ describe('pickVoiceForLanguage', () => {
   test('applies pitch natively and carries rate to the next utterance', async () => {
     await TTS.pickVoiceForLanguage('en', prefs({ rate: 0.7, pitch: 0.8 }));
     expect(anyTts.__getCalls().pitch).toEqual([0.8]);
-    // Rate cannot go through setDefaultRate (unreachable BOOL* arg), so it is
-    // stored and applied per-utterance instead.
+    // The rate travels per-utterance via speak params, not setDefaultRate.
     await TTS.speak('hi');
     expect(anyTts.speak).toHaveBeenCalledWith('hi', { rate: 0.7 });
   });
 });
 
 describe('rate handling', () => {
-  // setDefaultRate declares skipTransform as (BOOL *) — a POINTER. The
-  // TurboModule interop layer (RCTInteropTurboModule.mm) has cases for
-  // @encode(BOOL) and other primitives but NONE for pointer-to-BOOL, so it
-  // falls through to `throw ... "Objective C type BOOL is unsupported"`.
-  // That means NO JS value can satisfy the argument — not true, not false,
-  // not undefined. The method is simply unreachable from JS here.
-  //
-  // Instead the rate travels per-utterance: speak() takes an NSDictionary
-  // params argument that the native code reads `rate` from, and NSDictionary
-  // converts fine. So setRate only records the value and speak() applies it.
-  test('setRate does not call the unreachable native setDefaultRate', async () => {
+  // setDefaultRate took skipTransform as (BOOL *) upstream — a pointer the
+  // TurboModule interop layer cannot convert, so every call threw. The patch
+  // in patches/ fixes that signature, but the rate still travels per-utterance
+  // through speak()'s NSDictionary params: one less behaviour depending on the
+  // patch, and the rate is applied where it is used rather than as global
+  // state. So setRate records the value and speak() applies it.
+  test('setRate stores the value instead of calling setDefaultRate', async () => {
     await TTS.setRate(0.7);
     expect(NativeModules.TextToSpeech.setDefaultRate).not.toHaveBeenCalled();
   });
@@ -130,6 +125,24 @@ describe('rate handling', () => {
     const [, params2] = anyTts.speak.mock.calls[anyTts.speak.mock.calls.length - 1];
     expect(params2.rate).toBeLessThan(1);
     expect(params2.rate).toBeGreaterThan(0);
+  });
+});
+
+describe('stop', () => {
+  // The library's stop() declares onWordBoundary as (BOOL *) — the same
+  // unconvertible pointer type as setDefaultRate — so on iOS every call threw
+  // "Objective C type BOOL is unsupported", surfacing as an uncaught error
+  // whenever a page was swiped mid-readout. patches/react-native-tts+4.1.1
+  // changes the native signature to plain BOOL; passing false there means
+  // AVSpeechBoundaryImmediate, which is the behaviour we want.
+  test('stops immediately without throwing', async () => {
+    await expect(TTS.stop()).resolves.toBeUndefined();
+    expect(anyTts.stop).toHaveBeenCalledWith(false);
+  });
+
+  test('a stop failure never rejects into the caller', async () => {
+    anyTts.stop.mockRejectedValueOnce(new Error('nothing playing'));
+    await expect(TTS.stop()).resolves.toBeUndefined();
   });
 });
 

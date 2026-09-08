@@ -75,7 +75,12 @@ class TextToSpeechService {
   async stop(): Promise<void> {
     this.cancelActiveSequence();
     try {
-      await Tts.stop();
+      // false = AVSpeechBoundaryImmediate, so speech cuts off now rather than
+      // finishing the current word. Passing the argument explicitly matters:
+      // the library's own wrapper forwards `undefined` here, and the native
+      // parameter was (BOOL *) — an unconvertible pointer type that made every
+      // stop() throw. patches/react-native-tts+4.1.1 changes it to plain BOOL.
+      await Tts.stop(false);
     } catch {
       // stop rejects when nothing is playing — not an error
     }
@@ -85,17 +90,15 @@ class TextToSpeechService {
    * Record the speech rate. This deliberately does NOT call the native
    * setDefaultRate.
    *
-   * setDefaultRate declares its second parameter as `skipTransform:(BOOL *)` —
-   * a POINTER to BOOL. The TurboModule interop layer
-   * (RCTInteropTurboModule.mm) converts @encode(BOOL) and the other
-   * primitives, but has no case for pointer-to-BOOL, so any call falls through
-   * to `throw ... "Objective C type BOOL is unsupported"`. No JS value can
-   * satisfy that argument — true, false and undefined all fail — which makes
-   * the method unreachable from JS in this library version.
+   * setDefaultRate takes `skipTransform:(BOOL *)` upstream — a POINTER to
+   * BOOL, which the TurboModule interop layer cannot convert (it handles
+   * @encode(BOOL) and other primitives but has no pointer-to-BOOL case), so
+   * every call threw "Objective C type BOOL is unsupported".
    *
-   * The rate is applied per-utterance instead: speak() takes an NSDictionary
-   * `params` argument whose `rate` key the native code reads, and NSDictionary
-   * converts without trouble. See speak() below.
+   * patches/react-native-tts+4.1.1 fixes that signature, but the rate still
+   * travels per-utterance through speak()'s NSDictionary `params` — one less
+   * piece of behaviour depending on the patch, and it applies the rate at the
+   * moment it is used rather than as hidden global state.
    */
   async setRate(rate: number): Promise<void> {
     this.rate = this.clampRate(rate);
@@ -262,7 +265,7 @@ class TextToSpeechService {
         state.remove();
         if (this.activeSequence === state) this.activeSequence = null;
         onIndexChange(-1);
-        Tts.stop().catch(() => {});
+        Tts.stop(false).catch(() => {});
       },
     };
   }
@@ -329,7 +332,7 @@ class TextToSpeechService {
         state.remove();
         if (this.activeSequence === state) this.activeSequence = null;
         onIndexChange(-1);
-        Tts.stop().catch(() => {});
+        Tts.stop(false).catch(() => {});
       },
     };
   }
