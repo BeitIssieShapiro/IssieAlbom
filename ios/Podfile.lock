@@ -2473,6 +2473,8 @@ PODS:
     - React-Core
     - SSZipArchive (~> 2.5.5)
   - SSZipArchive (2.5.5)
+  - TextToSpeech (4.1.1):
+    - React-Core
   - TOCropViewController (2.8.0)
   - VisionCamera (4.7.3):
     - VisionCamera/Core (= 4.7.3)
@@ -2586,6 +2588,7 @@ DEPENDENCIES:
   - RNSVG (from `../node_modules/react-native-svg`)
   - RNWorklets (from `../node_modules/react-native-worklets`)
   - RNZipArchive (from `../node_modules/react-native-zip-archive`)
+  - TextToSpeech (from `../node_modules/react-native-tts`)
   - VisionCamera (from `../node_modules/react-native-vision-camera`)
   - Yoga (from `../node_modules/react-native/ReactCommon/yoga`)
 
@@ -2818,6 +2821,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-worklets"
   RNZipArchive:
     :path: "../node_modules/react-native-zip-archive"
+  TextToSpeech:
+    :path: "../node_modules/react-native-tts"
   VisionCamera:
     :path: "../node_modules/react-native-vision-camera"
   Yoga:
@@ -2945,6 +2950,7 @@ SPEC CHECKSUMS:
   RNWorklets: b1ca1c26210b8be65e4036bd114259d1c85e5283
   RNZipArchive: 0f7498c241e20d276d9cfa50ab35df4c572497d0
   SSZipArchive: c69881e8ac5521f0e622291387add5f60f30f3c4
+  TextToSpeech: 89b239221ec378d213af422d14789a729705360b
   TOCropViewController: 797deaf39c90e6e9ddd848d88817f6b9a8a09888
   VisionCamera: 7187b3dac1ff3071234ead959ce311875748e14f
   Yoga: 9d8e8094a2bed6a175d9e6001a0546d5dae663ee
