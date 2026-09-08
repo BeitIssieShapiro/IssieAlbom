@@ -19,6 +19,7 @@ import { MyIcon } from '../common/icons';
 import { spacing, borderRadius } from '../theme/colors';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useVoice } from '../contexts/VoiceContext';
 import { StorageCleanupService } from '../services/StorageCleanupService';
 
 
@@ -43,6 +44,8 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
   const [viewModeCanUndo, setViewModeCanUndo] = useState(false);
   const [viewModeCanRedo, setViewModeCanRedo] = useState(false);
   const [emojiSelected, setEmojiSelected] = useState(false);
+  const [pageSpeakable, setPageSpeakable] = useState(false);
+  const voice = useVoice();
   const carouselRef = useRef<any>(null);
   const hasAutoOpenedRef = useRef(false); // Track if we've auto-opened on first open
   const pageCardRefs = useRef<Map<string, React.RefObject<PageCardRef | null>>>(new Map());
@@ -212,6 +215,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
   };
 
   const handleEditPage = async (page: AlbumPage) => {
+    voice.stop();
     const ref = pageCardRefs.current.get(page.id);
     const saved = await ref?.current?.saveIfDirty();
     ref?.current?.clearEmojiSelection();
@@ -405,6 +409,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
         {/* Start side (Left in LTR, Right in RTL): Home + Edit buttons */}
         <View style={styles.headerLeft}>
           <TouchableOpacity style={[styles.backButton, { backgroundColor: colors.cardBackground }]} onPress={async () => {
+            voice.stop();
             // Save dirty page — handleEditorSave will regenerate thumbnail as part of save
             const page1 = pages.find(p => p.pageNumber === 1);
             if (page1) {
@@ -454,6 +459,30 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
             }}
           >
             <Text allowFontScaling={false} style={styles.viewModeButtonText}>😊</Text>
+          </TouchableOpacity>
+          {pageSpeakable && (
+            <TouchableOpacity
+              style={[styles.viewModeButton, styles.speakButton]}
+              onPress={() => {
+                const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
+                ref?.current?.playOrSpeak();
+              }}
+              accessibilityLabel={t('voice.speak')}
+            >
+              <MyIcon info={{ type: 'Ionicons', name: 'volume-high', size: 22, color: '#FFF' }} />
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.viewModeButton}
+            onPress={() => voice.setAutoSpeak(!voice.autoSpeak)}
+            accessibilityLabel={t('voice.autoSpeak')}
+          >
+            <MyIcon info={{
+              type: 'Ionicons',
+              name: voice.autoSpeak ? 'volume-high' : 'volume-mute',
+              size: 22,
+              color: voice.autoSpeak ? '#007AFF' : '#999',
+            }} />
           </TouchableOpacity>
           {(viewModeDirty || viewModeCanRedo) && (
             <>
@@ -551,6 +580,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
                       setViewModeCanRedo(canRedo);
                     }}
                     onEmojiSelected={setEmojiSelected}
+                    onSpeakableChange={setPageSpeakable}
                   />
                 </TouchableOpacity>
               );
@@ -563,8 +593,10 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
               const outgoingRef = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
               outgoingRef?.current?.saveIfDirty();
               outgoingRef?.current?.clearEmojiSelection();
+              outgoingRef?.current?.stopSpeaking();
               setCurrentPageIndex(actualPageIndex);
               // Reset view-mode dirty state for new page
+              setPageSpeakable(false);
               setViewModeDirty(false);
               setViewModeCanUndo(false);
               setViewModeCanRedo(false);
@@ -847,6 +879,9 @@ const styles = StyleSheet.create({
   },
   viewModeButtonDisabled: {
     opacity: 0.35,
+  },
+  speakButton: {
+    backgroundColor: '#34A853',
   },
   viewModeButtonText: {
     fontSize: 24,
