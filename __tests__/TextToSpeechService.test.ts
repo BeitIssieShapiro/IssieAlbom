@@ -46,21 +46,36 @@ describe('pickVoiceForLanguage', () => {
 
   test('applies rate and pitch every time', async () => {
     await TTS.pickVoiceForLanguage('en', prefs({ rate: 0.7, pitch: 0.8 }));
-    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.7, false);
+    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.7, undefined);
     expect(anyTts.__getCalls().pitch).toEqual([0.8]);
   });
 });
 
 describe('setRate native signature', () => {
-  // The native method is setDefaultRate:skipTransform:resolve:reject:. Calling
-  // it with only the rate leaves skipTransform unbound, which shifts the
-  // promise blocks into the wrong parameter slots — the native reject path then
-  // sends -localizedDescription to a block and the app crashes with
-  // NSInvalidArgumentException. Both arguments are mandatory.
-  test('passes skipTransform so the promise blocks are not shifted', async () => {
+  // The native method is setDefaultRate:skipTransform:resolve:reject: where
+  // skipTransform is (BOOL *) — a POINTER. Two separate failures are possible:
+  //
+  //  1. Passing only the rate leaves skipTransform unbound, shifting the
+  //     promise blocks into the wrong parameter slots. The native reject path
+  //     then sends -localizedDescription to a block → NSInvalidArgumentException.
+  //  2. Passing a JS boolean makes the bridge try to convert it to BOOL*.
+  //     RCTConvert has no converter for pointer types, so it throws
+  //     "Objective C type BOOL is unsupported".
+  //
+  // Only null/undefined threads the needle: it fills the slot (fixing 1) and
+  // passes as a null pointer without conversion (fixing 2). skipTransform is
+  // marked "not used" natively, so a null pointer is harmless.
+  test('passes undefined for the BOOL* skipTransform slot', async () => {
     await TTS.setRate(0.5);
-    expect(NativeModules.TextToSpeech.setDefaultRate).toHaveBeenCalledWith(0.5, false);
     expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0]).toHaveLength(2);
+    expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0][0]).toBe(0.5);
+    expect(NativeModules.TextToSpeech.setDefaultRate.mock.calls[0][1]).toBeUndefined();
+  });
+
+  test('never passes a boolean, which the bridge cannot convert to BOOL*', async () => {
+    await TTS.setRate(0.5);
+    const skipTransform = NativeModules.TextToSpeech.setDefaultRate.mock.calls[0][1];
+    expect(typeof skipTransform).not.toBe('boolean');
   });
 });
 

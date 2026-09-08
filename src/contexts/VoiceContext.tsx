@@ -142,9 +142,13 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   const speak = useCallback((text: string) => {
     const lang = detectLanguageFromText(text);
+    // As in speakSequence: voice selection is best-effort, speech is not.
     TTS.pickVoiceForLanguage(lang, currentPrefs())
       .then(() => TTS.speak(text))
-      .catch(e => console.error('[VoiceContext] speak failed:', e));
+      .catch(e => {
+        console.error('[VoiceContext] voice selection failed, speaking with default voice:', e);
+        TTS.speak(text).catch(() => {});
+      });
   }, [currentPrefs]);
 
   const speakSequence = useCallback((
@@ -166,12 +170,21 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
     let inner: SpeechHandle | null = null;
     let cancelledEarly = false;
 
+    // Voice selection is best-effort: if it fails the OS still has a usable
+    // default, so speak anyway rather than going silent. Recovering in .catch
+    // (not just .then) keeps a voice-setup failure from swallowing the speech
+    // and, with it, the highlight callbacks.
+    const speakNow = () => {
+      if (cancelledEarly) return;
+      inner = TTS.speakSequence(items, onIndexChange, onDone);
+    };
+
     TTS.pickVoiceForLanguage(lang, currentPrefs())
-      .then(() => {
-        if (cancelledEarly) return;
-        inner = TTS.speakSequence(items, onIndexChange, onDone);
-      })
-      .catch(e => console.error('[VoiceContext] speakSequence failed:', e));
+      .then(speakNow)
+      .catch(e => {
+        console.error('[VoiceContext] voice selection failed, speaking with default voice:', e);
+        speakNow();
+      });
 
     return {
       cancel: () => {

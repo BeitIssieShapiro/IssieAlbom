@@ -62,14 +62,25 @@ class TextToSpeechService {
 
   async setRate(rate: number): Promise<void> {
     try {
-      // Native signature is setDefaultRate:skipTransform:resolve:reject:, so
-      // BOTH arguments are mandatory. Passing only the rate leaves
-      // skipTransform unbound and shifts the promise blocks into the wrong
-      // parameter slots; the native reject path then sends
-      // -localizedDescription to a block and the app crashes. skipTransform is
-      // marked "not used" natively on iOS — it exists to match the Android
-      // signature — so the value itself is irrelevant.
-      await NativeModules.TextToSpeech.setDefaultRate(rate, false);
+      // Native signature is setDefaultRate:skipTransform:resolve:reject: where
+      // skipTransform is (BOOL *) — a pointer, not a primitive. Two distinct
+      // failures are possible here, and only `undefined` avoids both:
+      //
+      //   setDefaultRate(rate)         → skipTransform unbound, so the promise
+      //                                  blocks shift into the wrong slots and
+      //                                  the native reject path sends
+      //                                  -localizedDescription to a block →
+      //                                  NSInvalidArgumentException crash.
+      //   setDefaultRate(rate, false)  → the bridge tries to convert a JS
+      //                                  boolean to BOOL*; RCTConvert has no
+      //                                  converter for pointer types →
+      //                                  "Objective C type BOOL is unsupported".
+      //
+      // `undefined` fills the argument slot and arrives as a null pointer with
+      // no conversion attempted. skipTransform is marked "not used" natively on
+      // iOS (it exists to match the Android signature), so null is harmless.
+      // This mirrors how the library's own wrapper calls stop()/pause().
+      await NativeModules.TextToSpeech.setDefaultRate(rate, undefined);
     } catch (error) {
       console.error('[TTS] setRate failed:', error);
     }
@@ -108,6 +119,8 @@ class TextToSpeechService {
         name: v.name ?? v.id,
         language: v.language,
       }));
+      console.log('[HL-PROBE] available voices:', this.voicesCache.length,
+        this.voicesCache.slice(0, 5).map(v => `${v.name}/${v.language}`).join(', '));
       return this.voicesCache;
     } catch (error) {
       console.error('[TTS] getAvailableVoices failed:', error);
@@ -187,6 +200,7 @@ class TextToSpeechService {
     };
 
     const onFinish = () => {
+      console.log('[HL-PROBE] tts-finish received, cancelled=', state.cancelled, 'index=', index);
       if (state.cancelled) return;
       index += 1;
       if (index >= items.length) {
