@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import { AlbumPage, AlbumPageV2, ElementTypes, HEADER_HEIGHT, SketchText, WordTiming } from '../types/Album';
 import { SketchElement, SketchElementAttributes } from './canvas/types';
-import { loadPageWithMigration, compileQueueToElements, getId } from '../utils/pageUtils';
+import { loadPageWithMigration, compileQueueToElements, getId, deriveSpeakItems } from '../utils/pageUtils';
+import { useVoice } from '../contexts/VoiceContext';
+import { SpeechHandle } from '../services/TextToSpeechService';
 import DoQueue from '../utils/DoQueue';
 import EmojiPicker, { en } from 'rn-emoji-keyboard';
 import type { EmojiType } from 'rn-emoji-keyboard';
@@ -37,6 +39,9 @@ export interface PageCardRef {
   isDirty: () => boolean;
   deleteSelectedEmoji: () => void;
   clearEmojiSelection: () => void;
+  canSpeak: () => boolean;
+  playOrSpeak: () => void;
+  stopSpeaking: () => void;
 }
 
 interface PageCardProps {
@@ -50,10 +55,11 @@ interface PageCardProps {
   onSavePage?: (updatedPage: AlbumPage, shouldExit?: boolean) => void;
   onDirtyChange?: (dirty: boolean, canUndo: boolean, canRedo: boolean) => void;
   onEmojiSelected?: (selected: boolean) => void;
+  onSpeakableChange?: (canSpeak: boolean) => void;
 }
 
 export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard(
-  { page, albumId, isEditMode, onPress, onEdit, autoPlayAudio = false, highlightedWordIndex, onSavePage, onDirtyChange, onEmojiSelected },
+  { page, albumId, isEditMode, onPress, onEdit, autoPlayAudio = false, highlightedWordIndex, onSavePage, onDirtyChange, onEmojiSelected, onSpeakableChange },
   ref
 ) {
   const [menuVisible, setMenuVisible] = useState(false);
@@ -145,6 +151,9 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
       rebuildFromQueue();
     },
     clearEmojiSelection: () => setSelectedEmojiId(null),
+    canSpeak: () => canSpeak,
+    playOrSpeak: () => playOrSpeak(),
+    stopSpeaking: () => { cancelSpeech(); voice.stop(); },
   }));
 
   // Save on unmount if dirty
@@ -238,6 +247,70 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
     return audios.find(a => a.id === PAGE_AUDIO_ID);
   }, [audios]);
 
+  const voice = useVoice();
+  const speechHandle = useRef<SpeechHandle | null>(null);
+
+  // What this page can say, and how. Tiles and a title are mutually exclusive.
+  const titleText = useMemo(() => texts.find(t => t.id === PAGE_TITLE_ID), [texts]);
+  const speakItems = useMemo(
+    () => deriveSpeakItems(tiles, titleText),
+    [tiles, titleText]
+  );
+  const hasAudio = !!pageAudio?.audioPath;
+  const canSpeak = hasAudio || speakItems !== null;
+
+  // The carousel keeps three cards mounted, so every card would report here and
+  // the last render would win. autoPlayAudio is already "this card is active",
+  // so only the active card reports.
+  useEffect(() => {
+    if (!autoPlayAudio) return;
+    onSpeakableChange?.(canSpeak);
+  }, [autoPlayAudio, canSpeak]);
+
+  function cancelSpeech() {
+    speechHandle.current?.cancel();
+    speechHandle.current = null;
+  }
+
+  function speakItemsWithHighlight(items: string[], indexToWordIndex: (i: number) => number) {
+    cancelSpeech();
+    speechHandle.current = voice.speakSequence(
+      items,
+      i => setCurrentWordIndex(i < 0 ? -1 : indexToWordIndex(i)),
+      () => { speechHandle.current = null; }
+    );
+  }
+
+  function playOrSpeak() {
+    if (hasAudio) {
+      setTriggerAudioPlay(n => n + 1);
+      return;
+    }
+    if (!speakItems) return;
+
+    if (tiles && tiles.words.length > 0) {
+      // Highlight the tile being spoken. TilesElement highlights a tile when
+      // word.originalIndices includes the highlighted index, so the first
+      // original index of each tile is what lights it up.
+      speakItemsWithHighlight(speakItems, i => tiles.words[i].originalIndices[0]);
+    } else {
+      speakItemsWithHighlight(speakItems, () => -1);
+    }
+  }
+
+  // playOrSpeak is invoked from a setTimeout below; a ref keeps that callback
+  // from closing over a stale version of it.
+  const playOrSpeakRef = useRef(playOrSpeak);
+  useEffect(() => { playOrSpeakRef.current = playOrSpeak; });
+
+  // Stop speaking when the carousel moves away from this card, or on unmount.
+  useEffect(() => {
+    if (autoPlayAudio) return;
+    cancelSpeech();
+  }, [autoPlayAudio]);
+
+  useEffect(() => () => cancelSpeech(), []);
+
   // View-mode emoji helpers
   const viewModeEmojis = useMemo(
     () => texts.filter(t => t.isEmoji && t.addedInView),
@@ -316,41 +389,57 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
   // No longer using audio elements on canvas
   const audioElements: SketchElement[] = [];
 
-  // Auto-play page audio 1.5s after this card becomes active
+  // Speak page content 1.5s after this card becomes active, if the global
+  // auto-speak switch is on. Governs recorded audio and TTS alike.
   useEffect(() => {
-    if (!autoPlayAudio || !pageAudio?.audioPath) return;
+    if (!autoPlayAudio) return;
+    if (!voice.autoSpeak) return;
+    if (!canSpeak) return;
     const handle = setTimeout(() => {
-      console.log('[PageCard] Auto-play firing after 1.5s delay');
-      setTriggerAudioPlay(n => n + 1);
+      console.log('[PageCard] Auto-speak firing after 1.5s delay');
+      playOrSpeakRef.current();
     }, 1500);
     return () => clearTimeout(handle);
-  }, [autoPlayAudio, pageAudio?.audioPath]);
+  }, [autoPlayAudio, canSpeak, voice.autoSpeak]);
 
   function handleTilePress(originalIndices: number[]) {
-    if (!pageAudio?.audioPath) return;
-    const timings = pageAudio.wordTimings;
-    let startTime = 0;
-    let stopAt: number | undefined = undefined;
-    if (timings && timings.length > 0) {
-      const matchedIndices = originalIndices.filter(i => i < timings.length);
-      if (matchedIndices.length > 0) {
-        const maxIndex = Math.max(...matchedIndices);
-        startTime = timings[Math.min(...matchedIndices)].startTime;
-        // stopAt = next word's startTime after the tile's last word
-        if (maxIndex + 1 < timings.length) {
-          stopAt = timings[maxIndex + 1].startTime;
+    if (hasAudio) {
+      const timings = pageAudio!.wordTimings;
+      let startTime = 0;
+      let stopAt: number | undefined = undefined;
+      if (timings && timings.length > 0) {
+        const matchedIndices = originalIndices.filter(i => i < timings.length);
+        if (matchedIndices.length > 0) {
+          const maxIndex = Math.max(...matchedIndices);
+          startTime = timings[Math.min(...matchedIndices)].startTime;
+          // stopAt = next word's startTime after the tile's last word
+          if (maxIndex + 1 < timings.length) {
+            stopAt = timings[maxIndex + 1].startTime;
+          }
         }
       }
+      setSeekToTime(prev => ({ time: startTime, stopAt, seq: (prev?.seq ?? 0) + 1 }));
+      return;
     }
-    setSeekToTime(prev => ({ time: startTime, stopAt, seq: (prev?.seq ?? 0) + 1 }));
+
+    // No recording — read just this tile, highlighting it while it speaks.
+    if (!tiles) return;
+    const tileIdx = tiles.words.findIndex(w =>
+      w.originalIndices.some(i => originalIndices.includes(i))
+    );
+    if (tileIdx < 0) return;
+    speakItemsWithHighlight(
+      [tiles.words[tileIdx].text],
+      () => tiles.words[tileIdx].originalIndices[0]
+    );
   }
 
-  // Long-press first tile = replay full audio
+  // Long-press first tile = replay everything (recording or TTS)
   function handleTileLongPress(tileIndex: number) {
-    if (!pageAudio?.audioPath) return;
+    if (!canSpeak) return;
     if (tileIndex !== 0) return;
-    console.log('[PageCard] Long-press first tile, replaying full audio');
-    setTriggerAudioPlay(n => n + 1);
+    console.log('[PageCard] Long-press first tile, replaying');
+    playOrSpeak();
   }
 
   // Render callback for custom elements
@@ -366,8 +455,8 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
           editMode={false}
           highlightedWordIndex={highlightedWordIndex !== undefined ? highlightedWordIndex : (currentWordIndex !== null ? currentWordIndex : undefined)}
           albumId={albumId}
-          onTilePressViewMode={pageAudio?.audioPath ? handleTilePress : undefined}
-          onTileLongPressViewMode={pageAudio?.audioPath ? handleTileLongPress : undefined}
+          onTilePressViewMode={canSpeak ? handleTilePress : undefined}
+          onTileLongPressViewMode={canSpeak ? handleTileLongPress : undefined}
         />
       );
     }
@@ -423,9 +512,9 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
             sketchColor="#333"
             sketchStrokeWidth={3}
             onCanvasClick={(p, elem) => {
-              // Tap on title text triggers audio replay
-              if (pageAudio?.audioPath && (elem as any)?.id === PAGE_TITLE_ID) {
-                setTriggerAudioPlay(n => n + 1);
+              // Tap on title text reads the page (recording or TTS)
+              if (canSpeak && (elem as any)?.id === PAGE_TITLE_ID) {
+                playOrSpeak();
               }
             }}
             onMoveElement={() => { }}
