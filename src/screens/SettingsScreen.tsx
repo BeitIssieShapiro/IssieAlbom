@@ -18,6 +18,7 @@ import { ThemeName, themes } from '../theme/colors';
 import { BackupService } from '../services/BackupService';
 import { ShareUtils } from '../utils/ShareUtils';
 import { FeedbackDialog } from '@beitissieshapiro/issie-shared';
+import { VoiceSettingsPanel } from '../components/VoiceSettingsPanel';
 
 interface SettingsScreenProps {
   visible: boolean;
@@ -170,6 +171,13 @@ export function SettingsScreen({ visible, onClose }: SettingsScreenProps) {
               );
             })}
           </View>
+
+          {/* Voice Section */}
+          <Text allowFontScaling={false} style={[styles.sectionTitle, { color: colors.textPrimary, marginTop: spacing.xxl }]}>
+            {t('voice.title')}
+          </Text>
+
+          <VoiceSettingsPanel />
 
           {/* Backup Section */}
           <Text allowFontScaling={false} style={[styles.sectionTitle, { color: colors.textPrimary, marginTop: spacing.xxl }]}>

@@ -143,6 +143,25 @@ interface Translations {
     feedback: string;
   };
 
+  // Voice / TTS
+  voice: {
+    title: string;
+    speechSpeed: string;
+    pitch: string;
+    slow: string;
+    normal: string;
+    fast: string;
+    low: string;
+    high: string;
+    selectVoice: string;
+    test: string;
+    searchLanguage: string;
+    noLanguageMatches: string;
+    none: string;
+    speak: string;
+    autoSpeak: string;
+  };
+
   // About Screen
   about: {
     title: string;
@@ -392,6 +411,24 @@ export const translations: Record<LanguageCode, Translations> = {
       feedback: 'שלח משוב',
     },
 
+    voice: {
+      title: 'קול והקראה',
+      speechSpeed: 'מהירות דיבור',
+      pitch: 'גובה קול',
+      slow: 'איטי',
+      normal: 'רגיל',
+      fast: 'מהיר',
+      low: 'נמוך',
+      high: 'גבוה',
+      selectVoice: 'בחר קול',
+      test: 'נסה',
+      searchLanguage: 'חפש שפה',
+      noLanguageMatches: 'לא נמצאו שפות',
+      none: 'ברירת מחדל',
+      speak: 'הקרא',
+      autoSpeak: 'הקראה אוטומטית בפתיחת עמוד',
+    },
+
     about: {
       title: 'אודות',
     },
@@ -630,6 +667,24 @@ export const translations: Record<LanguageCode, Translations> = {
       feedback: 'Send Feedback',
     },
 
+    voice: {
+      title: 'Voice & Readout',
+      speechSpeed: 'Speech Speed',
+      pitch: 'Voice Pitch',
+      slow: 'Slow',
+      normal: 'Normal',
+      fast: 'Fast',
+      low: 'Low',
+      high: 'High',
+      selectVoice: 'Select Voice',
+      test: 'Test',
+      searchLanguage: 'Search language',
+      noLanguageMatches: 'No languages match',
+      none: 'Default',
+      speak: 'Read aloud',
+      autoSpeak: 'Read aloud when a page opens',
+    },
+
     about: {
       title: 'About',
     },
@@ -866,6 +921,24 @@ export const translations: Record<LanguageCode, Translations> = {
       restartMessage: 'يرجى إعادة تشغيل التطبيق لتطبيق التغيير.',
       ok: 'موافق',
       feedback: 'إرسال ملاحظات',
+    },
+
+    voice: {
+      title: 'الصوت والقراءة',
+      speechSpeed: 'سرعة الكلام',
+      pitch: 'طبقة الصوت',
+      slow: 'بطيء',
+      normal: 'عادي',
+      fast: 'سريع',
+      low: 'منخفض',
+      high: 'مرتفع',
+      selectVoice: 'اختر الصوت',
+      test: 'تجربة',
+      searchLanguage: 'ابحث عن لغة',
+      noLanguageMatches: 'لا توجد لغات مطابقة',
+      none: 'افتراضي',
+      speak: 'اقرأ بصوت عالٍ',
+      autoSpeak: 'القراءة تلقائياً عند فتح الصفحة',
     },
 
     about: {
