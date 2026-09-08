@@ -1,0 +1,234 @@
+import Tts from 'react-native-tts';
+import { NativeModules } from 'react-native';
+
+export interface Voice {
+  id: string;
+  name: string;
+  language: string;
+}
+
+export interface SpeechHandle {
+  cancel: () => void;
+}
+
+export interface VoicePreferences {
+  voiceId: string | null;   // OS voice identifier, null = system default
+  language: string | null;  // BCP-47 tag of the chosen voice, e.g. "he-IL"
+  rate: number;             // 0.3 slow / 0.5 normal / 0.7 fast
+  pitch: number;            // 0.8 low / 1.0 normal / 1.2 high
+}
+
+class TextToSpeechService {
+  private initialized = false;
+  private voicesCache: Voice[] | null = null;
+  // `clear` lets a superseding sequence drop the previous one's highlight.
+  private activeSequence: {
+    cancelled: boolean;
+    remove: () => void;
+    clear: () => void;
+  } | null = null;
+
+  async initialize(): Promise<void> {
+    if (this.initialized) return;
+    try {
+      await Tts.getInitStatus();
+    } catch (error) {
+      // TTS unavailable — mark initialized anyway so every call becomes a
+      // logged no-op rather than throwing into the UI.
+      console.error('[TTS] not available:', error);
+    }
+    this.initialized = true;
+  }
+
+  async speak(text: string): Promise<void> {
+    // Only await initialization when it has not happened yet — awaiting
+    // unconditionally would delay every utterance by an extra microtask hop.
+    if (!this.initialized) await this.initialize();
+    try {
+      Tts.speak(text);
+    } catch (error) {
+      console.error('[TTS] speak failed:', error);
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.cancelActiveSequence();
+    try {
+      await Tts.stop();
+    } catch {
+      // stop rejects when nothing is playing — not an error
+    }
+  }
+
+  async setRate(rate: number): Promise<void> {
+    try {
+      // Call native directly — the react-native-tts JS wrapper passes an extra
+      // boolean arg that causes a bridge type error on iOS (BOOL* vs float).
+      await NativeModules.TextToSpeech.setDefaultRate(rate);
+    } catch (error) {
+      console.error('[TTS] setRate failed:', error);
+    }
+  }
+
+  async setPitch(pitch: number): Promise<void> {
+    try {
+      await Tts.setDefaultPitch(pitch);
+    } catch (error) {
+      console.error('[TTS] setPitch failed:', error);
+    }
+  }
+
+  async setLanguage(language: string): Promise<void> {
+    try {
+      await Tts.setDefaultLanguage(language);
+    } catch (error) {
+      console.error('[TTS] setLanguage failed:', error);
+    }
+  }
+
+  async setVoice(voiceId: string): Promise<void> {
+    try {
+      await Tts.setDefaultVoice(voiceId);
+    } catch (error) {
+      console.error('[TTS] setVoice failed:', error);
+    }
+  }
+
+  async getAvailableVoices(): Promise<Voice[]> {
+    if (this.voicesCache) return this.voicesCache;
+    try {
+      const voices = await Tts.voices();
+      this.voicesCache = (voices || []).map((v: any) => ({
+        id: v.id,
+        name: v.name ?? v.id,
+        language: v.language,
+      }));
+      return this.voicesCache;
+    } catch (error) {
+      console.error('[TTS] getAvailableVoices failed:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Resolve which voice speaks text in `lang` (a 2-letter code from
+   * detectLanguageFromText), honouring the user's chosen voice when it matches
+   * that language. Rate and pitch are applied in every case.
+   */
+  async pickVoiceForLanguage(lang: string, preferred: VoicePreferences): Promise<void> {
+    await this.setRate(preferred.rate);
+    await this.setPitch(preferred.pitch);
+
+    if (preferred.voiceId && preferred.language?.toLowerCase().startsWith(lang.toLowerCase())) {
+      await this.setLanguage(preferred.language);
+      await this.setVoice(preferred.voiceId);
+      return;
+    }
+
+    const voices = await this.getAvailableVoices();
+    const match = voices.find(v => v.language?.toLowerCase().startsWith(lang.toLowerCase()));
+    if (match) {
+      await this.setLanguage(match.language);
+      await this.setVoice(match.id);
+      return;
+    }
+
+    // No installed voice for this language — let the OS substitute a default.
+    await this.setLanguage(lang);
+  }
+
+  /**
+   * Speak items one at a time, reporting the index before each and -1 when the
+   * sequence ends or is cancelled. Only one sequence runs at a time.
+   */
+  speakSequence(
+    items: string[],
+    onIndexChange: (index: number) => void,
+    onDone: () => void
+  ): SpeechHandle {
+    // Sequences are driven synchronously off the tts-finish event, so mark the
+    // service ready up front rather than letting the first speak() await it.
+    // initialize() is idempotent and cheap once the flag is set.
+    if (!this.initialized) {
+      this.initialized = true;
+      Tts.getInitStatus().catch((error: unknown) =>
+        console.error('[TTS] not available:', error)
+      );
+    }
+
+    this.cancelActiveSequence();
+
+    const state = {
+      cancelled: false,
+      remove: () => {},
+      clear: () => onIndexChange(-1),
+    };
+    this.activeSequence = state;
+
+    if (items.length === 0) {
+      this.activeSequence = null;
+      onIndexChange(-1);
+      onDone();
+      return { cancel: () => {} };
+    }
+
+    let index = 0;
+
+    const finish = () => {
+      state.remove();
+      if (this.activeSequence === state) this.activeSequence = null;
+      onIndexChange(-1);
+      onDone();
+    };
+
+    const onFinish = () => {
+      if (state.cancelled) return;
+      index += 1;
+      if (index >= items.length) {
+        finish();
+        return;
+      }
+      onIndexChange(index);
+      this.speak(items[index]);
+    };
+
+    const subscription: any = Tts.addEventListener('tts-finish', onFinish);
+    state.remove = () => {
+      if (subscription?.remove) subscription.remove();
+      else Tts.removeAllListeners('tts-finish');
+    };
+
+    onIndexChange(0);
+    this.speak(items[0]);
+
+    return {
+      cancel: () => {
+        if (state.cancelled) return;
+        state.cancelled = true;
+        state.remove();
+        if (this.activeSequence === state) this.activeSequence = null;
+        onIndexChange(-1);
+        Tts.stop().catch(() => {});
+      },
+    };
+  }
+
+  /** Drop any in-flight sequence, clearing its highlight, without calling onDone. */
+  private cancelActiveSequence(): void {
+    const active = this.activeSequence;
+    if (!active || active.cancelled) return;
+    active.cancelled = true;
+    active.remove();
+    active.clear();
+    this.activeSequence = null;
+  }
+
+  /** Test-only: clear cached voices, init flag, and any active sequence. */
+  __resetForTests(): void {
+    this.initialized = false;
+    this.voicesCache = null;
+    this.activeSequence = null;
+  }
+}
+
+export default new TextToSpeechService();
