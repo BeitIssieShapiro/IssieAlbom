@@ -445,8 +445,47 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
           </Text>
         </View>
 
-        {/* End side (Right in LTR, Left in RTL): Spacer to balance the layout */}
-        <View style={styles.headerRight} />
+        {/* End side (Right in LTR, Left in RTL): speech controls in view mode,
+            otherwise a spacer that keeps the title centred. */}
+        <View style={styles.headerRight}>
+          {!isEditMode && !editingPage && pages.length > 0 && (
+            <>
+              {pageSpeakable && (
+                <TouchableOpacity
+                  style={[styles.headerSpeakButton, { backgroundColor: colors.primary }]}
+                  onPress={() => {
+                    const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
+                    ref?.current?.playOrSpeak();
+                  }}
+                  accessibilityLabel={t('voice.speak')}
+                >
+                  <MyIcon info={{ type: 'Ionicons', name: 'volume-high', size: 20, color: '#FFF' }} />
+                </TouchableOpacity>
+              )}
+              {/* Auto-speak: a switch, not a button, so it reads as a setting
+                  rather than a second play control. */}
+              <View style={[styles.autoSpeakCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
+                <View style={styles.autoSpeakIcon}>
+                  <MyIcon info={{
+                    type: 'Ionicons',
+                    name: voice.autoSpeak ? 'volume-high' : 'volume-mute',
+                    size: 18,
+                    color: voice.autoSpeak ? colors.primary : '#999',
+                  }} />
+                </View>
+                <Switch
+                  value={voice.autoSpeak}
+                  onValueChange={voice.setAutoSpeak}
+                  trackColor={{ false: '#D1D1D6', true: colors.primary }}
+                  thumbColor="#FFF"
+                  ios_backgroundColor="#D1D1D6"
+                  style={[styles.autoSpeakSwitch, { alignSelf: 'center' }]}
+                  accessibilityLabel={t('voice.autoSpeak')}
+                />
+              </View>
+            </>
+          )}
+        </View>
       </View>
 
       {/* View-mode emoji controls — sits in gap between header and page */}
@@ -461,39 +500,6 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
           >
             <Text allowFontScaling={false} style={styles.viewModeButtonText}>😊</Text>
           </TouchableOpacity>
-          {pageSpeakable && (
-            <TouchableOpacity
-              style={[styles.viewModeButton, styles.speakButton]}
-              onPress={() => {
-                const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
-                ref?.current?.playOrSpeak();
-              }}
-              accessibilityLabel={t('voice.speak')}
-            >
-              <MyIcon info={{ type: 'Ionicons', name: 'volume-high', size: 22, color: '#FFF' }} />
-            </TouchableOpacity>
-          )}
-          {/* Auto-speak: a switch, not a button, so it reads as a setting
-              rather than a second play control. */}
-          <View style={[styles.autoSpeakCard, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
-            <View style={styles.autoSpeakIcon}>
-              <MyIcon info={{
-                type: 'Ionicons',
-                name: voice.autoSpeak ? 'volume-high' : 'volume-mute',
-                size: 20,
-                color: voice.autoSpeak ? colors.primary : '#999',
-              }} />
-            </View>
-            <Switch
-              value={voice.autoSpeak}
-              onValueChange={voice.setAutoSpeak}
-              trackColor={{ false: '#D1D1D6', true: colors.primary }}
-              thumbColor="#FFF"
-              ios_backgroundColor="#D1D1D6"
-              style={[styles.autoSpeakSwitch, {alignSelf:"center"}]}
-              accessibilityLabel={t('voice.autoSpeak')}
-            />
-          </View>
           {(viewModeDirty || viewModeCanRedo) && (
             <>
               <TouchableOpacity
@@ -786,6 +792,17 @@ const styles = StyleSheet.create({
   },
   headerRight: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
+  },
+  headerSpeakButton: {
+    width: 44,
+    height: 44,
+    borderRadius: borderRadius.round,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   backButton: {
     width: 44,
@@ -893,20 +910,15 @@ const styles = StyleSheet.create({
   viewModeButtonDisabled: {
     opacity: 0.35,
   },
-  speakButton: {
-    backgroundColor: '#34A853',
-  },
-  // Matches viewModeButton's height and shadow so it sits level in the row,
-  // but reads as a labelled setting rather than another tappable action.
+  // Sits in the header beside the title; height matches the home button.
   autoSpeakCard: {
-    height: 50,
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    borderRadius: 25,
+    gap: 4,
+    paddingHorizontal: 10,
+    borderRadius: 22,
     borderWidth: 1,
-    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.2)',
   },
   // Fixed box so the glyph's own metrics cannot shift it against the switch.
   autoSpeakIcon: {
