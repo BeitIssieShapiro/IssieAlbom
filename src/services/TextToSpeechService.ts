@@ -218,11 +218,16 @@ class TextToSpeechService {
     this.markInitialized();
     this.cancelActiveSequence();
 
-    // Start offset of each word, for mapping a character location to a word.
+    // Start offset and length of each word, for mapping a reported character
+    // range back to the word being spoken.
     const wordStarts: number[] = [];
+    const wordLengths: number[] = [];
     const re = /\S+/g;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(text)) !== null) wordStarts.push(m.index);
+    while ((m = re.exec(text)) !== null) {
+      wordStarts.push(m.index);
+      wordLengths.push(m[0].length);
+    }
 
     const state = {
       cancelled: false,
@@ -231,22 +236,43 @@ class TextToSpeechService {
     };
     this.activeSequence = state;
 
-    const wordIndexForLocation = (location: number): number => {
-      // The last word whose start is at or before this location.
-      let idx = 0;
+    /**
+     * Which word the range [location, location+length) is speaking.
+     *
+     * iOS reports the span it is about to utter, which often includes trailing
+     * whitespace and can start on a space. Snapping to "the last word starting
+     * at or before location" would re-light the PREVIOUS word in that case,
+     * making the highlight trail the audio — so prefer the first word the range
+     * actually overlaps, and only fall back to the preceding word when the
+     * range overlaps nothing.
+     */
+    const wordIndexForRange = (location: number, length: number): number => {
+      const end = location + Math.max(length, 1);
+
       for (let i = 0; i < wordStarts.length; i++) {
-        if (wordStarts[i] <= location) idx = i;
-        else break;
+        const start = wordStarts[i];
+        const wordEnd = start + wordLengths[i];
+        if (start < end && wordEnd > location) return i;
       }
-      return idx;
+
+      // No overlap (a range sitting entirely in whitespace): use the word the
+      // range is heading into, or the last one if it is past the end.
+      for (let i = 0; i < wordStarts.length; i++) {
+        if (wordStarts[i] >= location) return i;
+      }
+      return Math.max(wordStarts.length - 1, 0);
     };
 
     let lastReported = -1;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const onProgress = (event: { location: number }) => {
+    const onProgress = (event: { location: number; length?: number }) => {
       if (state.cancelled) return;
-      lastReported = wordIndexForLocation(event.location);
+      const next = wordIndexForRange(event.location, event.length ?? 1);
+      // Never move the highlight backwards: a range that resolves to an earlier
+      // word would re-light something already spoken.
+      if (next < lastReported) return;
+      lastReported = next;
       onIndexChange(lastReported);
     };
 

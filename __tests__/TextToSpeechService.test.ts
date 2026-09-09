@@ -171,6 +171,34 @@ describe('speakTextWithWordProgress', () => {
     expect(indices).toEqual([0, 1, 2]);
   });
 
+  // iOS reports the range it is about to speak, which often spans the word plus
+  // its trailing whitespace. Resolving such a range to "the last word starting
+  // at or before this location" keeps the PREVIOUS word lit while the next one
+  // is already being spoken — the highlight visibly trails the audio. Prefer
+  // the word the range actually overlaps.
+  test('a range covering a word and its trailing space maps to that word', async () => {
+    const indices: number[] = [];
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+    await Promise.resolve();
+
+    // "שלום " — word 0 plus the space (length 5, not 4)
+    anyTts.__emitProgress(0, 5);
+    // "כיתה " — word 1 plus the space
+    anyTts.__emitProgress(5, 5);
+    expect(indices).toEqual([0, 1]);
+  });
+
+  test('a range starting on whitespace maps forward, not back', async () => {
+    const indices: number[] = [];
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+    await Promise.resolve();
+
+    // Location 4 is the space between שלום and כיתה. Mapping it back to word 0
+    // would re-light a word that has already been spoken.
+    anyTts.__emitProgress(4, 5);
+    expect(indices).toEqual([1]);
+  });
+
   test('an offset inside a word still maps to that word', async () => {
     const indices: number[] = [];
     TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
