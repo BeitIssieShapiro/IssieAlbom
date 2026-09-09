@@ -208,10 +208,55 @@ describe('speakTextWithWordProgress', () => {
     expect(indices).toEqual([1]);
   });
 
-  // AVSpeechSynthesizer fires didFinishSpeechUtterance as soon as the audio
-  // ends, but tts-progress events cross the bridge asynchronously — so the
-  // final word's progress event can arrive after tts-finish, or not before it.
-  // Clearing the highlight on finish alone means the last word never lights up.
+  // Measured on device: AVSpeechSynthesizer reports a range for every word
+  // EXCEPT the last one, then fires tts-finish. Waiting for finish to light the
+  // final word means it appears only after that word has finished being spoken
+  // — the highlight visibly lags. Instead, when the second-to-last word is
+  // reported, schedule the last word to light up after that word's estimated
+  // duration, derived from how long the words so far actually took.
+  test('the final word is scheduled, not left until finish', async () => {
+    jest.useFakeTimers();
+    try {
+      const indices: number[] = [];
+      TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+      await Promise.resolve();
+
+      // Word 0 at t=0, word 1 at t=400. iOS never reports word 2.
+      anyTts.__emitProgress(0, 4);
+      jest.advanceTimersByTime(400);
+      anyTts.__emitProgress(5, 4);
+
+      expect(indices).toEqual([0, 1]);
+
+      // Word 2 should light up on its own, before any finish event.
+      jest.advanceTimersByTime(2000);
+      expect(indices).toContain(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a real progress event for the last word cancels the scheduled guess', async () => {
+    jest.useFakeTimers();
+    try {
+      const indices: number[] = [];
+      TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+      await Promise.resolve();
+
+      anyTts.__emitProgress(0, 4);
+      jest.advanceTimersByTime(400);
+      anyTts.__emitProgress(5, 4);
+      jest.advanceTimersByTime(50);
+      anyTts.__emitProgress(10, 2); // the last word IS reported this time
+
+      jest.advanceTimersByTime(2000);
+      // Highlighted once, from the real event — not twice.
+      expect(indices.filter(i => i === 2)).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('the last word is highlighted even if its progress event is late', async () => {
     const indices: number[] = [];
     TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());

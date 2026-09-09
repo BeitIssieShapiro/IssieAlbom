@@ -17,6 +17,16 @@ export interface SpeechHandle {
  */
 const LAST_WORD_HOLD_MS = 350;
 
+/**
+ * Fallback speaking pace, used to time the final word when only one word was
+ * reported and there is no observed pace to extrapolate from. Roughly matches
+ * a normal rate on device (~90ms per character).
+ */
+const DEFAULT_MS_PER_CHAR = 90;
+
+/** Floor for an estimated word duration, so very short words still register. */
+const MIN_WORD_MS = 180;
+
 /** Languages the app can detect in page text and pick a voice for. */
 export type SpeechLanguage = 'he' | 'ar' | 'en';
 
@@ -265,6 +275,19 @@ class TextToSpeechService {
 
     let lastReported = -1;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
+    let finalWordTimer: ReturnType<typeof setTimeout> | null = null;
+    // When each reported word began, to estimate speaking pace.
+    let prevWordAt = 0;
+    let prevWordIndex = -1;
+
+    const lastWordIndex = wordStarts.length - 1;
+
+    const clearFinalWordTimer = () => {
+      if (finalWordTimer) {
+        clearTimeout(finalWordTimer);
+        finalWordTimer = null;
+      }
+    };
 
     const onProgress = (event: { location: number; length?: number }) => {
       if (state.cancelled) return;
@@ -272,12 +295,44 @@ class TextToSpeechService {
       // Never move the highlight backwards: a range that resolves to an earlier
       // word would re-light something already spoken.
       if (next < lastReported) return;
+
+      // A real event supersedes any guess we scheduled for the final word.
+      clearFinalWordTimer();
+
+      const now = Date.now();
       lastReported = next;
       onIndexChange(lastReported);
+
+      // iOS reports a range for every word except the last, then goes straight
+      // to tts-finish. Waiting for finish would light the final word only after
+      // it had already been spoken, so predict when it starts: assume it
+      // follows this word after a span proportional to this word's length,
+      // scaled by the pace we have just observed.
+      if (next === lastWordIndex - 1 && lastWordIndex > 0) {
+        let perChar = DEFAULT_MS_PER_CHAR;
+        if (prevWordIndex >= 0 && now > prevWordAt) {
+          const chars = Math.max(wordLengths[prevWordIndex], 1);
+          perChar = (now - prevWordAt) / chars;
+        }
+        const thisWordMs = Math.max(
+          MIN_WORD_MS,
+          Math.round(perChar * Math.max(wordLengths[next], 1))
+        );
+        finalWordTimer = setTimeout(() => {
+          finalWordTimer = null;
+          if (state.cancelled || lastReported >= lastWordIndex) return;
+          lastReported = lastWordIndex;
+          onIndexChange(lastWordIndex);
+        }, thisWordMs);
+      }
+
+      prevWordAt = now;
+      prevWordIndex = next;
     };
 
     const onFinish = () => {
       if (state.cancelled) return;
+      clearFinalWordTimer();
       state.remove();
       if (this.activeSequence === state) this.activeSequence = null;
 
@@ -317,9 +372,10 @@ class TextToSpeechService {
         if (state.cancelled) return;
         state.cancelled = true;
         state.remove();
-        // Drop a pending last-word hold, or it would clear the highlight and
-        // call onDone after this sequence was already cancelled.
+        // Drop pending timers, or they would move the highlight or call onDone
+        // after this sequence was already cancelled.
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        clearFinalWordTimer();
         if (this.activeSequence === state) this.activeSequence = null;
         onIndexChange(-1);
         Tts.stop(false).catch(() => {});
