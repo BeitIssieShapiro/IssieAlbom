@@ -208,35 +208,83 @@ describe('speakTextWithWordProgress', () => {
     expect(indices).toEqual([1]);
   });
 
-  // Measured on device: AVSpeechSynthesizer reports a range for every word
-  // EXCEPT the last one, then fires tts-finish. Waiting for finish to light the
-  // final word means it appears only after that word has finished being spoken
-  // — the highlight visibly lags. Instead, when the second-to-last word is
-  // reported, schedule the last word to light up after that word's estimated
-  // duration, derived from how long the words so far actually took.
-  test('the final word is scheduled, not left until finish', async () => {
+  // Measured on device: AVSpeechSynthesizer skips words. For
+  // "שלום מה שלומך אתה" it reported words 0, 1 and 3 — never 2 — and for
+  // "שלום מה שלומך" it reported 0 and 1 only. The skipped word is spoken
+  // during the gap before the next event, so when a report jumps from word N
+  // to word N+k the words in between must be filled in on a timer, paced by
+  // the speed observed so far. This is not a last-word special case: the same
+  // word was skipped mid-sentence and at the end.
+  test('words skipped between two reports are filled in', async () => {
     jest.useFakeTimers();
     try {
       const indices: number[] = [];
-      TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+      // 4 words: offsets 0, 5, 8, 14
+      const FOUR = 'שלום מה שלומך אתה';
+      TTS.speakTextWithWordProgress(FOUR, i => indices.push(i), jest.fn());
       await Promise.resolve();
 
-      // Word 0 at t=0, word 1 at t=400. iOS never reports word 2.
-      anyTts.__emitProgress(0, 4);
-      jest.advanceTimersByTime(400);
-      anyTts.__emitProgress(5, 4);
+      anyTts.__emitProgress(0, 4);    // word 0
+      jest.advanceTimersByTime(363);
+      anyTts.__emitProgress(5, 2);    // word 1
+      jest.advanceTimersByTime(586);
+      anyTts.__emitProgress(14, 3);   // word 3 — word 2 was never reported
 
-      expect(indices).toEqual([0, 1]);
-
-      // Word 2 should light up on its own, before any finish event.
-      jest.advanceTimersByTime(2000);
+      // Word 2 must have been shown during the gap, before word 3.
       expect(indices).toContain(2);
+      expect(indices.indexOf(2)).toBeLessThan(indices.indexOf(3));
+      expect(indices.indexOf(2)).toBeGreaterThan(indices.indexOf(1));
     } finally {
       jest.useRealTimers();
     }
   });
 
-  test('a real progress event for the last word cancels the scheduled guess', async () => {
+  test('a skipped word is not re-shown once the next report arrives', async () => {
+    jest.useFakeTimers();
+    try {
+      const indices: number[] = [];
+      const FOUR = 'שלום מה שלומך אתה';
+      TTS.speakTextWithWordProgress(FOUR, i => indices.push(i), jest.fn());
+      await Promise.resolve();
+
+      anyTts.__emitProgress(0, 4);
+      jest.advanceTimersByTime(363);
+      anyTts.__emitProgress(5, 2);
+      jest.advanceTimersByTime(586);
+      anyTts.__emitProgress(14, 3);
+      jest.advanceTimersByTime(2000);
+
+      expect(indices.filter(i => i === 2)).toHaveLength(1);
+      expect(indices.filter(i => i === 3)).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('cancelling stops a catch-up walk in progress', async () => {
+    jest.useFakeTimers();
+    try {
+      const indices: number[] = [];
+      // Six words, so a skipped run takes several timer steps to walk.
+      const LONG = 'aa bb cc dd ee ff';
+      const handle = TTS.speakTextWithWordProgress(LONG, i => indices.push(i), jest.fn());
+      await Promise.resolve();
+
+      anyTts.__emitProgress(0, 2);   // word 0 — starts pacing toward the rest
+      jest.advanceTimersByTime(300);
+      const seen = indices.length;
+
+      handle.cancel();
+      jest.advanceTimersByTime(5000);
+
+      // After cancelling, the only further report is the -1 clear.
+      expect(indices.slice(seen).every(i => i === -1)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('the final word is filled in when it is the one skipped', async () => {
     jest.useFakeTimers();
     try {
       const indices: number[] = [];
@@ -246,12 +294,9 @@ describe('speakTextWithWordProgress', () => {
       anyTts.__emitProgress(0, 4);
       jest.advanceTimersByTime(400);
       anyTts.__emitProgress(5, 4);
-      jest.advanceTimersByTime(50);
-      anyTts.__emitProgress(10, 2); // the last word IS reported this time
 
       jest.advanceTimersByTime(2000);
-      // Highlighted once, from the real event — not twice.
-      expect(indices.filter(i => i === 2)).toHaveLength(1);
+      expect(indices).toContain(2);
     } finally {
       jest.useRealTimers();
     }

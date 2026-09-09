@@ -275,18 +275,47 @@ class TextToSpeechService {
 
     let lastReported = -1;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
-    let finalWordTimer: ReturnType<typeof setTimeout> | null = null;
-    // When each reported word began, to estimate speaking pace.
+    let catchUpTimer: ReturnType<typeof setTimeout> | null = null;
+    // When the last reported word began, and its index, to estimate pace.
     let prevWordAt = 0;
     let prevWordIndex = -1;
+    // Observed speaking speed, refined with each pair of reports.
+    let msPerChar = DEFAULT_MS_PER_CHAR;
 
     const lastWordIndex = wordStarts.length - 1;
 
-    const clearFinalWordTimer = () => {
-      if (finalWordTimer) {
-        clearTimeout(finalWordTimer);
-        finalWordTimer = null;
+    const clearCatchUp = () => {
+      if (catchUpTimer) {
+        clearTimeout(catchUpTimer);
+        catchUpTimer = null;
       }
+    };
+
+    const show = (index: number) => {
+      lastReported = index;
+      onIndexChange(index);
+    };
+
+    /** Estimated time to speak the word at `index`, from the observed pace. */
+    const wordDurationMs = (index: number) =>
+      Math.max(MIN_WORD_MS, Math.round(msPerChar * Math.max(wordLengths[index] ?? 1, 1)));
+
+    /**
+     * Light `from`, then each following word on a timer, up to but excluding
+     * `until`. AVSpeechSynthesizer omits callbacks for some words entirely —
+     * a known framework bug with no official workaround — so words inside a
+     * gap are never reported and must be paced out from the speed observed so
+     * far. See https://developer.apple.com/forums/thread/654747
+     */
+    const walkFrom = (from: number, until: number) => {
+      if (state.cancelled || from >= until) return;
+      show(from);
+      const next = from + 1;
+      if (next >= until) return;
+      catchUpTimer = setTimeout(() => {
+        catchUpTimer = null;
+        walkFrom(next, until);
+      }, wordDurationMs(from));
     };
 
     const onProgress = (event: { location: number; length?: number }) => {
@@ -296,43 +325,44 @@ class TextToSpeechService {
       // word would re-light something already spoken.
       if (next < lastReported) return;
 
-      // A real event supersedes any guess we scheduled for the final word.
-      clearFinalWordTimer();
+      // This report supersedes any words still being paced out.
+      clearCatchUp();
 
       const now = Date.now();
-      lastReported = next;
-      onIndexChange(lastReported);
 
-      // iOS reports a range for every word except the last, then goes straight
-      // to tts-finish. Waiting for finish would light the final word only after
-      // it had already been spoken, so predict when it starts: assume it
-      // follows this word after a span proportional to this word's length,
-      // scaled by the pace we have just observed.
-      if (next === lastWordIndex - 1 && lastWordIndex > 0) {
-        let perChar = DEFAULT_MS_PER_CHAR;
-        if (prevWordIndex >= 0 && now > prevWordAt) {
-          const chars = Math.max(wordLengths[prevWordIndex], 1);
-          perChar = (now - prevWordAt) / chars;
-        }
-        const thisWordMs = Math.max(
-          MIN_WORD_MS,
-          Math.round(perChar * Math.max(wordLengths[next], 1))
-        );
-        finalWordTimer = setTimeout(() => {
-          finalWordTimer = null;
-          if (state.cancelled || lastReported >= lastWordIndex) return;
-          lastReported = lastWordIndex;
-          onIndexChange(lastWordIndex);
-        }, thisWordMs);
+      // Refine the pace from how long the span since the previous report took,
+      // divided by the characters actually spoken in it (which may cover more
+      // than one word when callbacks were skipped).
+      if (prevWordIndex >= 0 && now > prevWordAt) {
+        let chars = 0;
+        for (let i = prevWordIndex; i < next; i++) chars += wordLengths[i] ?? 0;
+        if (chars > 0) msPerChar = (now - prevWordAt) / chars;
       }
 
+      // Words between the last report and this one were skipped by the OS but
+      // were spoken; show them in turn rather than jumping straight ahead.
+      if (next > lastReported + 1 && lastReported >= 0) {
+        walkFrom(lastReported + 1, next);
+      }
+
+      show(next);
       prevWordAt = now;
       prevWordIndex = next;
+
+      // The final word is frequently the one omitted, and there is no later
+      // report to trigger catch-up, so pace it out from here.
+      if (next < lastWordIndex) {
+        catchUpTimer = setTimeout(() => {
+          catchUpTimer = null;
+          if (state.cancelled || lastReported > next) return;
+          walkFrom(next + 1, lastWordIndex + 1);
+        }, wordDurationMs(next));
+      }
     };
 
     const onFinish = () => {
       if (state.cancelled) return;
-      clearFinalWordTimer();
+      clearCatchUp();
       state.remove();
       if (this.activeSequence === state) this.activeSequence = null;
 
@@ -375,7 +405,7 @@ class TextToSpeechService {
         // Drop pending timers, or they would move the highlight or call onDone
         // after this sequence was already cancelled.
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-        clearFinalWordTimer();
+        clearCatchUp();
         if (this.activeSequence === state) this.activeSequence = null;
         onIndexChange(-1);
         Tts.stop(false).catch(() => {});
