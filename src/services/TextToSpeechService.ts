@@ -10,6 +10,13 @@ export interface SpeechHandle {
   cancel: () => void;
 }
 
+/**
+ * How long the final word stays highlighted when its progress event did not
+ * arrive before tts-finish. Long enough to register visually, short enough not
+ * to feel like a stall after the audio has stopped.
+ */
+const LAST_WORD_HOLD_MS = 350;
+
 /** Languages the app can detect in page text and pick a voice for. */
 export type SpeechLanguage = 'he' | 'ar' | 'en';
 
@@ -234,15 +241,36 @@ class TextToSpeechService {
       return idx;
     };
 
+    let lastReported = -1;
+    let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
     const onProgress = (event: { location: number }) => {
       if (state.cancelled) return;
-      onIndexChange(wordIndexForLocation(event.location));
+      lastReported = wordIndexForLocation(event.location);
+      onIndexChange(lastReported);
     };
 
     const onFinish = () => {
       if (state.cancelled) return;
       state.remove();
       if (this.activeSequence === state) this.activeSequence = null;
+
+      // tts-finish fires when the audio ends, but progress events cross the
+      // bridge asynchronously — the final word's event can land after this one,
+      // or never. Show that word before clearing, or it is never highlighted.
+      const lastWord = wordStarts.length - 1;
+      if (lastWord >= 0 && lastReported < lastWord) {
+        onIndexChange(lastWord);
+        // Clearing in the same tick would let React batch both updates and the
+        // word would never paint, so hold it briefly first.
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          onIndexChange(-1);
+          onDone();
+        }, LAST_WORD_HOLD_MS);
+        return;
+      }
+
       onIndexChange(-1);
       onDone();
     };
@@ -263,6 +291,9 @@ class TextToSpeechService {
         if (state.cancelled) return;
         state.cancelled = true;
         state.remove();
+        // Drop a pending last-word hold, or it would clear the highlight and
+        // call onDone after this sequence was already cancelled.
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
         if (this.activeSequence === state) this.activeSequence = null;
         onIndexChange(-1);
         Tts.stop(false).catch(() => {});

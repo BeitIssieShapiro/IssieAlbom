@@ -180,18 +180,102 @@ describe('speakTextWithWordProgress', () => {
     expect(indices).toEqual([1]);
   });
 
-  test('clears the highlight and reports done when the utterance finishes', async () => {
+  // AVSpeechSynthesizer fires didFinishSpeechUtterance as soon as the audio
+  // ends, but tts-progress events cross the bridge asynchronously — so the
+  // final word's progress event can arrive after tts-finish, or not before it.
+  // Clearing the highlight on finish alone means the last word never lights up.
+  test('the last word is highlighted even if its progress event is late', async () => {
     const indices: number[] = [];
-    const onDone = jest.fn();
-    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), onDone);
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
     await Promise.resolve();
 
-    anyTts.__emitProgress(0, 4);
+    anyTts.__emitProgress(0, 4);  // שלום
+    anyTts.__emitProgress(5, 4);  // כיתה — third word's event never arrives
     anyTts.__emitFinish();
     await Promise.resolve();
 
-    expect(indices[indices.length - 1]).toBe(-1);
-    expect(onDone).toHaveBeenCalledTimes(1);
+    // The final word is shown on finish; the clear follows after the hold.
+    expect(indices).toContain(2);
+    expect(indices[indices.length - 1]).toBe(2);
+  });
+
+  test('the last word is held briefly before the highlight clears', async () => {
+    jest.useFakeTimers();
+    try {
+      const indices: number[] = [];
+      const onDone = jest.fn();
+      TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), onDone);
+      await Promise.resolve();
+
+      anyTts.__emitProgress(0, 4);
+      anyTts.__emitFinish();
+
+      // Straight after finish the last word is showing, not cleared — clearing
+      // in the same tick would let React batch the updates and never paint it.
+      expect(indices[indices.length - 1]).toBe(2);
+      expect(onDone).not.toHaveBeenCalled();
+
+      jest.runAllTimers();
+      expect(indices[indices.length - 1]).toBe(-1);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('cancelling during the last-word hold drops the pending clear', async () => {
+    jest.useFakeTimers();
+    try {
+      const onDone = jest.fn();
+      const handle = TTS.speakTextWithWordProgress(TEXT, () => {}, onDone);
+      await Promise.resolve();
+
+      anyTts.__emitProgress(0, 4);
+      anyTts.__emitFinish();   // starts the hold timer
+      handle.cancel();
+      jest.runAllTimers();
+
+      // The hold's callback must not fire after cancellation.
+      expect(onDone).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a word already highlighted is not re-reported on finish', async () => {
+    const indices: number[] = [];
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+    await Promise.resolve();
+
+    anyTts.__emitProgress(0, 4);
+    anyTts.__emitProgress(5, 4);
+    anyTts.__emitProgress(10, 2); // last word arrives in time
+    anyTts.__emitFinish();
+    await Promise.resolve();
+
+    // 2 appears once, from its own progress event — not twice.
+    expect(indices.filter(i => i === 2)).toHaveLength(1);
+  });
+
+  test('clears the highlight and reports done when the utterance finishes', async () => {
+    jest.useFakeTimers();
+    try {
+      const indices: number[] = [];
+      const onDone = jest.fn();
+      TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), onDone);
+      await Promise.resolve();
+
+      // Every word reported in time, so finish clears immediately with no hold.
+      anyTts.__emitProgress(0, 4);
+      anyTts.__emitProgress(5, 4);
+      anyTts.__emitProgress(10, 2);
+      anyTts.__emitFinish();
+
+      expect(indices[indices.length - 1]).toBe(-1);
+      expect(onDone).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('cancel stops progress updates and never calls onDone', async () => {
