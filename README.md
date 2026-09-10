@@ -120,6 +120,21 @@ refuses to run on a dirty repo, see below).
 | ADB "Operation not permitted" | `killall adb && adb start-server` |
 | `NoSuchFileException` on `settings-plugin.jar` | Stale daemon — `./gradlew --stop`, then rebuild |
 | Emulator won't start from CLI | Launch it manually first, then `npm run android` |
+| `Could not find method jcenter()` | A library still uses the removed jCenter repo. Patch it out with `patch-package` — see `patches/react-native-tts+4.1.1.patch` |
+
+### Patched dependencies
+
+Native fixes live in `patches/` and are applied by `patch-package` on `postinstall`:
+
+- `react-native-tts` — Objective-C `BOOL *` → `BOOL` parameter fixes, and removal of
+  a legacy `jcenter()` buildscript block that breaks under Gradle 9
+- `rn-emoji-keyboard` — emoji keyboard rendering fixes
+
+To change one, edit the file under `node_modules/`, then regenerate:
+
+```sh
+npx patch-package <package-name>
+```
 
 ---
 
