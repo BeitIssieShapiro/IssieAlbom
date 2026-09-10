@@ -46,9 +46,15 @@ const Tts = {
 
   // Test helpers
   __emitFinish: () => finishListeners.slice().forEach(cb => cb({})),
-  // Simulate AVSpeechSynthesizer's willSpeakRangeOfSpeechString callback
+  // Simulate AVSpeechSynthesizer's willSpeakRangeOfSpeechString callback (iOS)
   __emitProgress: (location, length) =>
     progressListeners.slice().forEach(cb => cb({ location, length, utteranceId: 1 })),
+  // Simulate Android's UtteranceProgressListener.onRangeStart, which reports
+  // {start, end, frame} — no `location`/`length` keys at all.
+  __emitProgressAndroid: (start, end) =>
+    progressListeners
+      .slice()
+      .forEach(cb => cb({ start, end, frame: 0, utteranceId: '1' })),
   __getSpoken: () => spoken,
   __getCalls: () => calls,
   __setVoices: v => { Tts.voices.mockResolvedValue(v); },

@@ -188,6 +188,22 @@ describe('speakTextWithWordProgress', () => {
     expect(indices).toEqual([0, 1]);
   });
 
+  // Android's UtteranceProgressListener.onRangeStart reports {start, end,
+  // frame} rather than iOS's {location, length}. Reading `location` off an
+  // Android event yields undefined, every range comparison becomes NaN, and
+  // resolution falls through to "last word" — so the whole readout highlights
+  // only the final word. Both payload shapes must map to the same indices.
+  test('maps Android {start,end} progress events to word indices', async () => {
+    const indices: number[] = [];
+    TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());
+    await Promise.resolve();
+
+    anyTts.__emitProgressAndroid(0, 4);   // שלום
+    anyTts.__emitProgressAndroid(5, 9);   // כיתה
+    anyTts.__emitProgressAndroid(10, 12); // א׳
+    expect(indices).toEqual([0, 1, 2]);
+  });
+
   test('a range starting on whitespace maps forward, not back', async () => {
     const indices: number[] = [];
     TTS.speakTextWithWordProgress(TEXT, i => indices.push(i), jest.fn());

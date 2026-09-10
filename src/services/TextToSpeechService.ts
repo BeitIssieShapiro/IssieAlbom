@@ -27,6 +27,55 @@ const DEFAULT_MS_PER_CHAR = 90;
 /** Floor for an estimated word duration, so very short words still register. */
 const MIN_WORD_MS = 180;
 
+/**
+ * The tts-progress payload, which differs by platform:
+ *
+ * - iOS sends AVSpeechSynthesizer's willSpeakRangeOfSpeechString as
+ *   `{location, length}` — an offset and a span.
+ * - Android sends UtteranceProgressListener.onRangeStart as
+ *   `{start, end, frame}` — two absolute offsets, and no `location`/`length`
+ *   keys at all.
+ *
+ * Both are normalised to a character range before any word mapping happens.
+ */
+interface ProgressEvent {
+  location?: number;
+  length?: number;
+  start?: number;
+  end?: number;
+}
+
+/**
+ * Normalise a platform tts-progress payload to `{location, length}`.
+ *
+ * Reading `location` off an Android event yields undefined, which poisons every
+ * subsequent range comparison with NaN and makes word resolution fall through
+ * to "last word" — highlighting only the final word for the whole readout.
+ * Returns null for a payload carrying neither shape, so a malformed event is
+ * skipped rather than moving the highlight somewhere arbitrary.
+ */
+function toCharacterRange(
+  event: ProgressEvent
+): { location: number; length: number } | null {
+  // iOS. Checked first so its length — which may legitimately be 0 for an
+  // empty range — is preserved exactly as reported.
+  if (Number.isFinite(event.location)) {
+    const location = event.location as number;
+    const length = Number.isFinite(event.length) ? (event.length as number) : 1;
+    return { location, length };
+  }
+
+  // Android. `end` is exclusive, so the span is end - start; guard against a
+  // malformed event where end <= start by falling back to a 1-char range.
+  if (Number.isFinite(event.start)) {
+    const location = event.start as number;
+    const end = Number.isFinite(event.end) ? (event.end as number) : location + 1;
+    return { location, length: Math.max(end - location, 1) };
+  }
+
+  return null;
+}
+
 /** Languages the app can detect in page text and pick a voice for. */
 export type SpeechLanguage = 'he' | 'ar' | 'en';
 
@@ -318,9 +367,11 @@ class TextToSpeechService {
       }, wordDurationMs(from));
     };
 
-    const onProgress = (event: { location: number; length?: number }) => {
+    const onProgress = (event: ProgressEvent) => {
       if (state.cancelled) return;
-      const next = wordIndexForRange(event.location, event.length ?? 1);
+      const range = toCharacterRange(event);
+      if (!range) return;
+      const next = wordIndexForRange(range.location, range.length);
       // Never move the highlight backwards: a range that resolves to an earlier
       // word would re-light something already spoken.
       if (next < lastReported) return;
