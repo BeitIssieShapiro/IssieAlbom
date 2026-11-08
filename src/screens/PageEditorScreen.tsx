@@ -344,6 +344,9 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
   const imagesRef = useRef<SketchImage[]>([]);
   const audiosRef = useRef<SketchElement[]>([]);
   const pageAudioFileRef = useRef<string | undefined>(undefined);
+  // True while Sound.startPlayer is in flight; nitro-sound creates the player on a
+  // background thread, so an overlapping start/stop can clear it mid-creation.
+  const isStartingPlaybackRef = useRef(false);
   const pageAudioDurationRef = useRef<number | undefined>(undefined);
   const pageAudioWordTimingsRef = useRef<WordTiming[]>([]);
   const textsRef = useRef<SketchText[]>([]);
@@ -2405,6 +2408,9 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
       console.log('[handlePlayAudio] No audio file to play');
       return;
     }
+    // Ignore taps while a previous start is still in flight
+    if (isStartingPlaybackRef.current) return;
+    isStartingPlaybackRef.current = true;
 
     try {
       // Convert relative path to absolute
@@ -2412,6 +2418,11 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
       const filePath = `file://${absolutePath}`;
       console.log('[handlePlayAudio] Playing audio from toolbar:', filePath);
       console.log('[handlePlayAudio] Absolute path:', absolutePath);
+
+      // Stop any current playback (and its end-of-playback listener) so a replay
+      // starts from the beginning instead of racing the old player.
+      Sound.removePlayBackListener();
+      await Sound.stopPlayer().catch(() => { });
 
       const result = await Sound.startPlayer(filePath);
       console.log('[handlePlayAudio] startPlayer result:', result);
@@ -2427,6 +2438,8 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
     } catch (error) {
       console.error('[handlePlayAudio] Failed to play audio:', error);
       showAlert(t('home.error'), t('editor.errorPlayRecording'));
+    } finally {
+      isStartingPlaybackRef.current = false;
     }
   };
 

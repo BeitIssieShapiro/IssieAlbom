@@ -8,10 +8,9 @@ import Firebase
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
+  // Set by SceneDelegate. Some native modules (e.g. react-native-image-crop-picker)
+  // still look up the root view controller through UIApplication.delegate.window.
   var window: UIWindow?
-
-  var reactNativeDelegate: ReactNativeDelegate?
-  var reactNativeFactory: RCTReactNativeFactory?
 
   func application(
     _ application: UIApplication,
@@ -19,42 +18,57 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   ) -> Bool {
     RNFBAppCheckModule.sharedInstance()
     FirebaseApp.configure()
-    let delegate = ReactNativeDelegate()
-    let factory = RCTReactNativeFactory(delegate: delegate)
-    delegate.dependencyProvider = RCTAppDependencyProvider()
+    return true
+  }
+}
 
-    reactNativeDelegate = delegate
-    reactNativeFactory = factory
+// iOS 27 requires the UIScene lifecycle, so React Native is started per scene
+// (see UIApplicationSceneManifest in Info.plist).
+class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
+  var window: UIWindow?
+  var reactNativeFactory: RCTReactNativeFactory?
 
-    window = UIWindow(frame: UIScreen.main.bounds)
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene else {
+      return
+    }
+
+    dependencyProvider = RCTAppDependencyProvider()
+    reactNativeFactory = RCTReactNativeFactory(delegate: self)
+    window = UIWindow(windowScene: windowScene)
+    (UIApplication.shared.delegate as? AppDelegate)?.window = window
 
     let launchTime = Date().timeIntervalSince1970 * 1000 // ms
 
     // Extract and prepare initial URL if exists
     var initialProps: [AnyHashable: Any] = ["nativeStartTime": launchTime]
-    if let url = launchOptions?[.url] as? URL,
+    if let url = connectionOptions.urlContexts.first?.url,
        let tempURL = securelyCopyToTemp(url: url) {
       initialProps["url"] = tempURL.absoluteString
       print("✅ Passing URL to React Native: \(tempURL.absoluteString)")
     }
 
-    factory.startReactNative(
+    reactNativeFactory?.startReactNative(
       withModuleName: "IssieAlbum",
       in: window,
       initialProperties: initialProps,
-      launchOptions: launchOptions
+      connectionOptions: connectionOptions
     )
 
     RNSplashScreen.show()
-    return true
   }
 
   // Handle URLs opened after app launch (share to app)
-  func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    guard let url = URLContexts.first?.url else { return }
     print("📥 Received URL: \(url)")
     guard let tempURL = securelyCopyToTemp(url: url) else {
       print("❌ Failed to copy file to temp")
-      return false
+      return
     }
 
     // Post notification to React Native
@@ -65,7 +79,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     )
 
     print("✅ Posted URL notification: \(tempURL.absoluteString)")
-    return true
+  }
+
+  override func bundleURL() -> URL? {
+#if DEBUG
+    RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+#else
+    Bundle.main.url(forResource: "main", withExtension: "jsbundle")
+#endif
   }
 
   // Securely copy shared file to temp directory
@@ -93,19 +114,5 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       print("❌ Error copying file to temp: \(error)")
       return nil
     }
-  }
-}
-
-class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
-  override func sourceURL(for bridge: RCTBridge) -> URL? {
-    self.bundleURL()
-  }
-
-  override func bundleURL() -> URL? {
-#if DEBUG
-    RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
-#else
-    Bundle.main.url(forResource: "main", withExtension: "jsbundle")
-#endif
   }
 }

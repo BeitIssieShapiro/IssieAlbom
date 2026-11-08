@@ -71,6 +71,12 @@ target 'IssieAlbum' do
           config.build_settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'c++17'
         end
 
+        # Xcode 27 rejects deployment targets below iOS 15. Some pods (mostly their
+        # resource bundle targets) still declare 8.0-12.x, so raise them to the app's minimum.
+        if config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f < 16.0
+          config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+        end
+
       end
     end
 
