@@ -30,6 +30,7 @@ interface TextElementProps {
     isViewMode?: boolean; // True when in PageCard view (no editing/moving)
     currentEmojiId?: string | null; // Selected emoji ID
     onEmojiClick?: (emojiId: string) => void; // Click handler for emojis
+    onTextClick?: (textId: string) => void; // Tap handler for text in view mode
 }
 
 function TextElement({
@@ -50,6 +51,7 @@ function TextElement({
     isViewMode = false,
     currentEmojiId,
     onEmojiClick,
+    onTextClick,
 }: TextElementProps, ref: any) {
     const [revision, setRevision] = useState<number>(0)
     //console.log("text ratio", ratio, actualWidth, text.fontSize)
@@ -296,7 +298,8 @@ function TextElement({
         <View key={text.id} style={posStyle}>
             <Text
                 allowFontScaling={false}
-                selectable={true}
+                selectable={!onTextClick}
+                onPress={onTextClick ? () => onTextClick(text.id) : undefined}
                 style={[styles.textStyle, style,
                 table && { width: posStyle.width },
                     // !table && { textAlign: "left" }

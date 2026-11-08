@@ -1117,6 +1117,8 @@ function Canvas({
                         isViewMode={isViewMode}
                         currentEmojiId={currentEmojiId}
                         onEmojiClick={onEmojiClick}
+                        // The sketch responder (which reports taps) is detached in view mode
+                        onTextClick={isViewMode ? () => onCanvasClick([text.x, text.y], text) : undefined}
                     />
                 })}
 
