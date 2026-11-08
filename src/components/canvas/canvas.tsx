@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
     Image,
     ImageSize,
@@ -81,8 +81,9 @@ const TEXT_SEARCH_MARGIN = 0; // 15;
 const TABLE_LINE_THRESHOLD = 7;
 
 function createSkiaPath(points: PathCommand[], ratio: number): any {
-    const skPath = Skia.Path.Make();
-    if (points.length === 0) return skPath;
+    // Skia paths are immutable since 2.14; points are added through a PathBuilder
+    const skPath = Skia.PathBuilder.Make();
+    if (points.length === 0) return skPath.build();
 
     // Draw lines to subsequent points
     for (let i = 0; i < points.length; i++) {
@@ -94,7 +95,7 @@ function createSkiaPath(points: PathCommand[], ratio: number): any {
             skPath.lineTo(x * ratio, y * ratio);
         }
     }
-    return skPath;
+    return skPath.build();
 }
 
 function toCmds(path: SkPath, ratio: number): PathCommand[] {
@@ -271,6 +272,9 @@ function Canvas({
     const sideMarginRef = useRef(sideMargin);
 
     const lastPathSV = useSharedValue<SkPath>(Skia.Path.Make());
+    // Accumulates the in-progress stroke; every change goes through lastPathSV.modify
+    // so it runs in order on the UI thread, and publishes a fresh immutable SkPath.
+    const lastPathBuilder = useMemo(() => Skia.PathBuilder.Make(), []);
     const sketchInProgressRef = useRef<boolean>(false);
     const sketchPathInSaveProgressRef = useRef<boolean>(false);
     const sketchTimerRef = useRef<NodeJS.Timeout | undefined>();
@@ -325,7 +329,11 @@ function Canvas({
             //console.log("xx", cmds[0],  lastPath.points[0])
             if (cmds.length > 0 && cmds[0][1] == lastPath.points[0][1] &&
                 cmds[0][2] == lastPath.points[0][2]) {
-                lastPathSV.value.reset();
+                lastPathSV.modify(() => {
+                    "worklet";
+                    lastPathBuilder.reset();
+                    return lastPathBuilder.build();
+                });
             }
         }
     }, [paths]);
@@ -562,10 +570,13 @@ function Canvas({
                                 sketchTimerRef.current = undefined;
                                 // continue the previous sketch
 
-                                lastPathSV.value.moveTo(
-                                    parseFloat((startSketchRef.current.position[0] * ratioSV.value).toFixed(1)),
-                                    parseFloat((startSketchRef.current.position[1] * ratioSV.value).toFixed(1))
-                                )
+                                const x = parseFloat((startSketchRef.current.position[0] * ratioSV.value).toFixed(1));
+                                const y = parseFloat((startSketchRef.current.position[1] * ratioSV.value).toFixed(1));
+                                lastPathSV.modify(() => {
+                                    "worklet";
+                                    lastPathBuilder.moveTo(x, y);
+                                    return lastPathBuilder.build();
+                                });
 
                                 sketchInProgressRef.current = true;
                             }
@@ -579,11 +590,14 @@ function Canvas({
 
                             if (!sketchInProgressRef.current) {
                                 // init line
-                                lastPathSV.value.reset();
-                                lastPathSV.value.moveTo(
-                                    parseFloat((startSketchRef.current.position[0] * ratioSV.value).toFixed(1)),
-                                    parseFloat((startSketchRef.current.position[1] * ratioSV.value).toFixed(1))
-                                )
+                                const x = parseFloat((startSketchRef.current.position[0] * ratioSV.value).toFixed(1));
+                                const y = parseFloat((startSketchRef.current.position[1] * ratioSV.value).toFixed(1));
+                                lastPathSV.modify(() => {
+                                    "worklet";
+                                    lastPathBuilder.reset();
+                                    lastPathBuilder.moveTo(x, y);
+                                    return lastPathBuilder.build();
+                                });
                             }
 
                             sketchInProgressRef.current = true;
@@ -625,9 +639,10 @@ function Canvas({
                 }
                 if (currentElementTypeRef.current === ElementTypes.Sketch) {
                     //console.log("sketch step")
-                    lastPathSV.modify(p => {
+                    lastPathSV.modify(() => {
                         "worklet"
-                        return p.lineTo(newPoint[0] * ratioSV.value, newPoint[1] * ratioSV.value) as any;
+                        lastPathBuilder.lineTo(newPoint[0] * ratioSV.value, newPoint[1] * ratioSV.value);
+                        return lastPathBuilder.build();
                     })
                 } else if (currentElementTypeRef.current === ElementTypes.Line) {
                     onSketchStep(newPoint);
@@ -684,10 +699,10 @@ function Canvas({
 
                     // Add the final point via modify() so it queues after all in-flight worklet lineTo calls.
                     // Then read back on JS thread via setTimeout(0) — by then the worklet queue has flushed.
-                    lastPathSV.modify(p => {
+                    lastPathSV.modify(() => {
                         "worklet";
-                        p.lineTo(finalX, finalY);
-                        return p;
+                        lastPathBuilder.lineTo(finalX, finalY);
+                        return lastPathBuilder.build();
                     });
 
                     setTimeout(() => {

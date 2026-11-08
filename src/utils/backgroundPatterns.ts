@@ -201,9 +201,9 @@ function generateDots(width: number, height: number, scale: number): SkPath[] {
 
   for (let y = spacing / 2; y < height; y += spacing) {
     for (let x = spacing / 2; x < width; x += spacing) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addCircle(x, y, radius);
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -215,9 +215,9 @@ function generateStripes(width: number, height: number, scale: number): SkPath[]
   const stripeHeight = 20 * scale;
 
   for (let y = 0; y < height; y += stripeHeight * 2) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.addRect({ x: 0, y, width, height: stripeHeight });
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -230,16 +230,16 @@ function generateGrid(width: number, height: number, scale: number): SkPath[] {
 
   // Vertical lines
   for (let x = spacing; x < width; x += spacing) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.addRect({ x: x - lineWidth / 2, y: 0, width: lineWidth, height });
-    paths.push(path);
+    paths.push(path.build());
   }
 
   // Horizontal lines
   for (let y = spacing; y < height; y += spacing) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.addRect({ x: 0, y: y - lineWidth / 2, width, height: lineWidth });
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -253,7 +253,7 @@ function generateDiagonal(width: number, height: number, scale: number): SkPath[
   // Diagonal lines going from top-left to bottom-right
   const maxDimension = Math.max(width, height);
   for (let offset = -maxDimension; offset < maxDimension * 2; offset += spacing) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
 
     // Start point
     const startX = offset;
@@ -266,7 +266,7 @@ function generateDiagonal(width: number, height: number, scale: number): SkPath[
     path.moveTo(startX, startY);
     path.lineTo(endX, endY);
 
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -279,11 +279,11 @@ function generateChevron(width: number, height: number, scale: number): SkPath[]
 
   for (let y = 0; y < height + chevronHeight; y += chevronHeight) {
     for (let x = -chevronWidth; x < width + chevronWidth; x += chevronWidth * 2) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.moveTo(x, y);
       path.lineTo(x + chevronWidth, y + chevronHeight / 2);
       path.lineTo(x, y + chevronHeight);
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -297,7 +297,7 @@ function generateTriangles(width: number, height: number, scale: number): SkPath
 
   for (let y = 0; y < height + triangleHeight; y += triangleHeight) {
     for (let x = 0; x < width + size; x += size) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       const offsetX = ((y / triangleHeight) % 2) * (size / 2);
 
       // Upward triangle
@@ -305,7 +305,7 @@ function generateTriangles(width: number, height: number, scale: number): SkPath
       path.lineTo(x + offsetX + size / 2, y);
       path.lineTo(x + offsetX + size, y + triangleHeight);
       path.close();
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -321,7 +321,7 @@ function generateScales(width: number, height: number, scale: number): SkPath[] 
     const rowOffset = ((y / scaleHeight) % 2) * (scaleSize / 2);
 
     for (let x = -scaleSize; x < width + scaleSize; x += scaleSize) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       const cx = x + rowOffset;
       const cy = y;
 
@@ -334,7 +334,7 @@ function generateScales(width: number, height: number, scale: number): SkPath[] 
         false
       );
       path.close();
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -350,9 +350,9 @@ function generateCircles(width: number, height: number, scale: number): SkPath[]
     const rowOffset = ((y / spacing) % 2) * (spacing / 2);
 
     for (let x = 0; x < width + radius * 2; x += spacing) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addCircle(x + rowOffset, y, radius);
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -366,7 +366,7 @@ function generateWaves(width: number, height: number, scale: number): SkPath[] {
   const lineWidth = 2 * scale;
 
   for (let y = 0; y < height + waveHeight * 2; y += waveHeight * 2) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.moveTo(0, y);
 
     for (let x = 0; x < width + waveLength; x += waveLength / 4) {
@@ -380,7 +380,7 @@ function generateWaves(width: number, height: number, scale: number): SkPath[] {
       }
     }
 
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -396,7 +396,7 @@ function generateHexagons(width: number, height: number, scale: number): SkPath[
     const rowOffset = ((y / (hexHeight * 0.75)) % 2) * (hexWidth / 2);
 
     for (let x = -hexWidth; x < width + hexWidth; x += hexWidth) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       const cx = x + rowOffset;
       const cy = y;
 
@@ -413,7 +413,7 @@ function generateHexagons(width: number, height: number, scale: number): SkPath[
         }
       }
       path.close();
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -426,7 +426,7 @@ function generateZigzag(width: number, height: number, scale: number): SkPath[] 
   const zigzagWidth = 30 * scale;
 
   for (let y = 0; y < height + zigzagHeight; y += zigzagHeight * 2) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.moveTo(0, y);
 
     for (let x = 0; x < width + zigzagWidth; x += zigzagWidth) {
@@ -434,7 +434,7 @@ function generateZigzag(width: number, height: number, scale: number): SkPath[] 
       path.lineTo(x + zigzagWidth, y);
     }
 
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -447,18 +447,18 @@ function generateCrosshatch(width: number, height: number, scale: number): SkPat
   // Diagonal lines going top-left to bottom-right
   const maxDimension = Math.max(width, height);
   for (let offset = -maxDimension; offset < maxDimension * 2; offset += spacing) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.moveTo(offset, 0);
     path.lineTo(offset + maxDimension, maxDimension);
-    paths.push(path);
+    paths.push(path.build());
   }
 
   // Diagonal lines going top-right to bottom-left
   for (let offset = -maxDimension; offset < maxDimension * 2; offset += spacing) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.moveTo(width - offset, 0);
     path.lineTo(width - offset - maxDimension, maxDimension);
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -472,7 +472,7 @@ function generateDiamonds(width: number, height: number, scale: number): SkPath[
     const rowOffset = ((y / size) % 2) * (size / 2);
 
     for (let x = -size; x < width + size * 2; x += size) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       const cx = x + rowOffset;
       const cy = y;
 
@@ -482,7 +482,7 @@ function generateDiamonds(width: number, height: number, scale: number): SkPath[
       path.lineTo(cx, cy + size / 2);
       path.lineTo(cx - size / 2, cy);
       path.close();
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -497,7 +497,7 @@ function generateStars(width: number, height: number, scale: number): SkPath[] {
 
   for (let y = spacing / 2; y < height + outerRadius; y += spacing) {
     for (let x = spacing / 2; x < width + outerRadius; x += spacing) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
 
       // Create 5-point star
       for (let i = 0; i < 10; i++) {
@@ -513,7 +513,7 @@ function generateStars(width: number, height: number, scale: number): SkPath[] {
         }
       }
       path.close();
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -529,14 +529,14 @@ function generatePluses(width: number, height: number, scale: number): SkPath[] 
   for (let y = spacing / 2; y < height + size; y += spacing) {
     for (let x = spacing / 2; x < width + size; x += spacing) {
       // Horizontal bar
-      const hPath = Skia.Path.Make();
+      const hPath = Skia.PathBuilder.Make();
       hPath.addRect({ x: x - size, y: y - thickness / 2, width: size * 2, height: thickness });
-      paths.push(hPath);
+      paths.push(hPath.build());
 
       // Vertical bar
-      const vPath = Skia.Path.Make();
+      const vPath = Skia.PathBuilder.Make();
       vPath.addRect({ x: x - thickness / 2, y: y - size, width: thickness, height: size * 2 });
-      paths.push(vPath);
+      paths.push(vPath.build());
     }
   }
 
@@ -552,9 +552,9 @@ function generateSquares(width: number, height: number, scale: number): SkPath[]
     const rowOffset = ((y / spacing) % 2) * (spacing / 2);
 
     for (let x = 0; x < width + size; x += spacing) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addRect({ x: x + rowOffset, y, width: size, height: size });
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -568,9 +568,9 @@ function generateCirclesAlt(width: number, height: number, scale: number): SkPat
 
   for (let y = spacing / 2; y < height + radius * 2; y += spacing) {
     for (let x = spacing / 2; x < width + radius * 2; x += spacing) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addCircle(x, y, radius);
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -582,9 +582,9 @@ function generateVertical(width: number, height: number, scale: number): SkPath[
   const stripeWidth = 20 * scale;
 
   for (let x = 0; x < width; x += stripeWidth * 2) {
-    const path = Skia.Path.Make();
+    const path = Skia.PathBuilder.Make();
     path.addRect({ x, y: 0, width: stripeWidth, height });
-    paths.push(path);
+    paths.push(path.build());
   }
 
   return paths;
@@ -599,9 +599,9 @@ function generateBrick(width: number, height: number, scale: number): SkPath[] {
     const rowOffset = ((y / brickHeight) % 2) * (brickWidth / 2);
 
     for (let x = -brickWidth; x < width + brickWidth; x += brickWidth) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addRect({ x: x + rowOffset, y, width: brickWidth - 2 * scale, height: brickHeight - 2 * scale });
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
@@ -616,18 +616,18 @@ function generateWeave(width: number, height: number, scale: number): SkPath[] {
   // Horizontal weave lines
   for (let y = 0; y < height + spacing; y += spacing) {
     for (let x = 0; x < width + spacing * 2; x += spacing * 2) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addRect({ x, y: y - lineWidth / 2, width: spacing, height: lineWidth });
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
   // Vertical weave lines (offset)
   for (let y = 0; y < height + spacing; y += spacing) {
     for (let x = spacing; x < width + spacing * 2; x += spacing * 2) {
-      const path = Skia.Path.Make();
+      const path = Skia.PathBuilder.Make();
       path.addRect({ x: x - lineWidth / 2, y, width: lineWidth, height: spacing });
-      paths.push(path);
+      paths.push(path.build());
     }
   }
 
