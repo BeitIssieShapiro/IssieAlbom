@@ -45,6 +45,8 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
   const [viewModeCanUndo, setViewModeCanUndo] = useState(false);
   const [viewModeCanRedo, setViewModeCanRedo] = useState(false);
   const [emojiSelected, setEmojiSelected] = useState(false);
+  // The current page is pinch-zoomed: one-finger drags pan the page, not the carousel
+  const [pageZoomed, setPageZoomed] = useState(false);
   const [pageSpeakable, setPageSpeakable] = useState(false);
   const voice = useVoice();
   const carouselRef = useRef<any>(null);
@@ -597,11 +599,18 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
                     }}
                     onEmojiSelected={setEmojiSelected}
                     onSpeakableChange={setPageSpeakable}
+                    zoomable
+                    onZoomChange={(zoomed) => {
+                      // Every mounted card reports; only the active one can be zoomed
+                      if (actualPageIndex === currentPageIndex) setPageZoomed(zoomed);
+                    }}
                   />
                 </TouchableOpacity>
               );
             }}
-            enabled={!isEditMode && !emojiSelected}
+            enabled={!isEditMode && !emojiSelected && !pageZoomed}
+            // A second finger means a pinch, so stop the page swipe
+            onConfigurePanGesture={(panGesture) => { panGesture.maxPointers(1); }}
             onSnapToItem={(index) => {
               const actualPageIndex = fromCarouselIndex(index);
               console.log('[AlbumScreen] Snapped to carousel index:', index, 'actual page:', actualPageIndex);
@@ -617,6 +626,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
               setViewModeCanUndo(false);
               setViewModeCanRedo(false);
               setEmojiSelected(false);
+              setPageZoomed(false);
             }}
             defaultIndex={pages.length > 0 ? Math.min(toCarouselIndex(currentPageIndex), pages.length - 1) : 0}
             windowSize={3}
