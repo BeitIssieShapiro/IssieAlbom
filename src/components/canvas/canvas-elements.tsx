@@ -23,9 +23,9 @@ export function MoveIcon({ style, position, size, panResponderHandlers, onSetCon
         style,
         { position: "absolute", left: position[0], top: position[1], zIndex: 1000 }]}
         {...panResponderHandlers}
-        onStartShouldSetResponder={(e) => {
+        onResponderGrant={(e) => {
             onSetContext?.()
-            return panResponderHandlers?.onStartShouldSetResponder?.(e) || false;
+            return panResponderHandlers?.onResponderGrant?.(e);
         }}
 
     >

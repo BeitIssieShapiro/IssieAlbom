@@ -2675,7 +2675,9 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
     setAudioMode(false);
 
     // Select the image
-    setCurrentEdited({ imageId: imageId });
+    const selection = { imageId };
+    currentEditedRef.current = selection;
+    setCurrentEdited(selection);
     setCurrentEmojiId(null);
   };
 
@@ -3395,14 +3397,15 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
       movingElementRef.current = null; // Clear ref too
       rebuildStateFromQueue();
 
-      // Auto-save to disk without closing editor
-      await autoSave();
-
-      // Keep image as currentEdited so handles remain visible
+      // Set selection before saving so completion of this move cannot replace
+      // the selection from a newer touch while autoSave is in flight.
       const newCurrentEdited = { imageId: id };
       setCurrentEdited(newCurrentEdited);
       currentEditedRef.current = newCurrentEdited; // Update ref immediately too
       console.log('Set currentEdited after move:', newCurrentEdited);
+
+      // Auto-save to disk without closing editor
+      await autoSave();
     } else if (type === MoveTypes.ElementMove) {
       // For audio elements — use ref to avoid stale closure
       const audio = audiosRef.current.find(a => a.id === id);

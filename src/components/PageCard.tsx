@@ -25,25 +25,13 @@ import { AudioElement } from './AudioElement';
 import { TilesElement } from './TilesElement';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
+import { usePageZoom } from '../hooks/usePageZoom';
 import { MyIcon } from '../common/icons';
 
 const PAGE_MARGIN = 16;
 const PAGE_TITLE_ID = 'page_title_text';
-const MAX_ZOOM = 4;
-// Pinching out below 1x is allowed mid-gesture for feel, then snaps back to 1x
-const MIN_PINCH_ZOOM = 0.8;
-
-// Keep the zoomed page covering its frame: at zoom z the content may move at most
-// (size * z - size) / 2 from center in either direction.
-function clampPan(value: number, zoom: number, size: number) {
-  'worklet';
-  const max = Math.max(0, (size * zoom - size) / 2);
-  return Math.min(max, Math.max(-max, value));
-}
-
 export interface PageCardRef {
   captureScreenshot: () => Promise<string>;
   saveIfDirty: () => Promise<boolean>;
@@ -354,157 +342,13 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
 
   useEffect(() => () => cancelSpeech(), []);
 
-  // --- Pinch-to-zoom (view mode, active card only) ---
-  // Transforms are applied around the page center: screen = pan + point * zoom.
-  const zoom = useSharedValue(1);
-  const panX = useSharedValue(0);
-  const panY = useSharedValue(0);
-  const savedZoom = useSharedValue(1);
-  const savedPanX = useSharedValue(0);
-  const savedPanY = useSharedValue(0);
-  const pinchStartX = useSharedValue(0);
-  const pinchStartY = useSharedValue(0);
-  const dragBaseX = useSharedValue(0);
-  const dragBaseY = useSharedValue(0);
-  const pinchActive = useSharedValue(false);
-  const twoFingerDragActive = useSharedValue(false);
-  // Zoom level at the end of the last gesture; drives the indicator badge
-  const [zoomLevel, setZoomLevel] = useState(1);
-  const isZoomed = zoomLevel > 1;
-
-  // Emoji dragging in ViewModeEmojiOverlay works in unzoomed coordinates, so
-  // zoom is off while an emoji is selected.
-  const zoomEnabled = zoomable && !isEditMode && autoPlayAudio && selectedEmojiId === null;
-
-  function resetZoom(animated: boolean) {
-    zoom.value = animated ? withTiming(1) : 1;
-    panX.value = animated ? withTiming(0) : 0;
-    panY.value = animated ? withTiming(0) : 0;
-    setZoomLevel(1);
-  }
-
-  useEffect(() => {
-    onZoomChange?.(isZoomed);
-  }, [isZoomed]);
-
-  // Leave zoom when the card stops being the active one, or an emoji gets selected
-  useEffect(() => {
-    if (!zoomEnabled) resetZoom(false);
-  }, [zoomEnabled]);
-
-  // Rotation changes the page size, which invalidates the pan offsets
-  useEffect(() => {
-    resetZoom(false);
-  }, [displayWidth, displayHeight]);
-
-  // Once all fingers are up: snap back to 1x if zoomed out, else keep the page
-  // covering its frame.
-  function settleZoom() {
-    'worklet';
-    if (pinchActive.value || twoFingerDragActive.value) return;
-    if (zoom.value <= 1) {
-      zoom.value = withTiming(1);
-      panX.value = withTiming(0);
-      panY.value = withTiming(0);
-      scheduleOnRN(setZoomLevel, 1);
-    } else {
-      panX.value = withTiming(clampPan(panX.value, zoom.value, displayWidth));
-      panY.value = withTiming(clampPan(panY.value, zoom.value, displayHeight));
-      scheduleOnRN(setZoomLevel, zoom.value);
-    }
-  }
-
-  const pinchGesture = Gesture.Pinch()
-    .enabled(zoomEnabled)
-    .onStart((e) => {
-      pinchActive.value = true;
-      savedZoom.value = zoom.value;
-      savedPanX.value = panX.value;
-      savedPanY.value = panY.value;
-      pinchStartX.value = e.focalX - displayWidth / 2;
-      pinchStartY.value = e.focalY - displayHeight / 2;
-    })
-    .onUpdate((e) => {
-      const z = Math.min(MAX_ZOOM, Math.max(MIN_PINCH_ZOOM, savedZoom.value * e.scale));
-      // The page point that was under the fingers when the pinch began stays
-      // under them, so the page zooms around the pinch and follows the fingers.
-      const pointX = (pinchStartX.value - savedPanX.value) / savedZoom.value;
-      const pointY = (pinchStartY.value - savedPanY.value) / savedZoom.value;
-      zoom.value = z;
-      panX.value = e.focalX - displayWidth / 2 - pointX * z;
-      panY.value = e.focalY - displayHeight / 2 - pointY * z;
-    })
-    // onEnd only fires for a pinch that actually ran; onFinalize also fires for
-    // touches that never became a pinch (e.g. tapping the zoom badge), which must
-    // not settle mid-animation.
-    .onEnd(() => {
-      pinchActive.value = false;
-      settleZoom();
-    })
-    .onFinalize(() => {
-      pinchActive.value = false;
-    });
-
-  // A pinch only starts once the finger distance changes, so a plain two-finger
-  // drag moves the page here. While the pinch is running it moves the page
-  // itself, and this gesture just re-bases so it continues smoothly afterwards.
-  const twoFingerDragGesture = Gesture.Pan()
-    .enabled(zoomEnabled)
-    .minPointers(2)
-    .onStart((e) => {
-      twoFingerDragActive.value = true;
-      dragBaseX.value = panX.value - e.translationX;
-      dragBaseY.value = panY.value - e.translationY;
-    })
-    .onUpdate((e) => {
-      if (pinchActive.value) {
-        dragBaseX.value = panX.value - e.translationX;
-        dragBaseY.value = panY.value - e.translationY;
-        return;
-      }
-      panX.value = dragBaseX.value + e.translationX;
-      panY.value = dragBaseY.value + e.translationY;
-    })
-    .onEnd(() => {
-      twoFingerDragActive.value = false;
-      settleZoom();
-    })
-    .onFinalize(() => {
-      twoFingerDragActive.value = false;
-    });
-
-  // One-finger pan moves the zoomed page; the carousel swipe is off while zoomed
-  const panGesture = Gesture.Pan()
-    .enabled(zoomEnabled && isZoomed)
-    .maxPointers(1)
-    .onStart(() => {
-      savedPanX.value = panX.value;
-      savedPanY.value = panY.value;
-    })
-    .onUpdate((e) => {
-      panX.value = clampPan(savedPanX.value + e.translationX, zoom.value, displayWidth);
-      panY.value = clampPan(savedPanY.value + e.translationY, zoom.value, displayHeight);
-    });
-
-  const doubleTapGesture = Gesture.Tap()
-    .enabled(zoomEnabled && isZoomed)
-    .numberOfTaps(2)
-    .onEnd(() => {
-      zoom.value = withTiming(1);
-      panX.value = withTiming(0);
-      panY.value = withTiming(0);
-      scheduleOnRN(setZoomLevel, 1);
-    });
-
-  const zoomGesture = Gesture.Simultaneous(pinchGesture, twoFingerDragGesture, panGesture, doubleTapGesture);
-
-  const zoomStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: panX.value },
-      { translateY: panY.value },
-      { scale: zoom.value },
-    ],
-  }));
+  // Emoji dragging uses unzoomed coordinates, so selecting an emoji resets zoom.
+  const { zoomGesture, zoomStyle, zoomLevel, isZoomed, resetZoom } = usePageZoom({
+    enabled: zoomable && !isEditMode && autoPlayAudio && selectedEmojiId === null,
+    width: displayWidth,
+    height: displayHeight,
+    onZoomChange,
+  });
 
   // View-mode emoji helpers
   const viewModeEmojis = useMemo(
