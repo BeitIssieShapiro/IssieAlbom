@@ -217,19 +217,18 @@ First-time setup for a brand-new listing is documented in
 
 ## iOS → App Store Connect
 
-There is no Fastlane lane for iOS; releases go through Xcode.
+Build and upload to App Store Connect/TestFlight using the shared API key:
 
-1. Make sure Pods are current:
-   ```sh
-   cd ios && bundle exec pod install && cd ..
-   ```
-2. Bump the version in `ios/IssieAlbum.xcodeproj/project.pbxproj`
-   (`MARKETING_VERSION` for the user-visible version, `CURRENT_PROJECT_VERSION`
-   for the build number) — or via Xcode's target settings.
-3. Open `ios/IssieAlbum.xcworkspace` in Xcode.
-4. Select **Any iOS Device (arm64)**, then **Product → Archive**.
-5. In the Organizer, **Distribute App → App Store Connect → Upload**.
-6. In App Store Connect, attach the build to a TestFlight group or a new version.
+```sh
+npm run deploy:ios -- check    # Verify configuration and Apple API access
+npm run deploy:ios             # Signed archive and upload
+npm run deploy:ios -- test     # Deployment regression tests
+```
+
+The workflow follows IssieDocs and automatically selects the next build number.
+Set `IOS_VERSION=1.1.1` to override the marketing version for an upload.
+See [iOS deployment setup and commands](docs/ios-deployment.md) for the shared-key
+configuration, signing behavior, and App Store review steps.
 
 ### Store media
 

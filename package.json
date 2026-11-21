@@ -12,7 +12,9 @@
     "e2e:build": "detox build -c ios.sim.debug",
     "e2e:test": "detox test -c ios.sim.debug",
     "e2e:clean": "rm -rf ios/build",
-    "deploy:android": "PROJECT_ROOT=$(pwd) ../issie-shared/android/deploy.sh issiealbum org.issieshapiro.issiealbum"
+    "deploy:android": "PROJECT_ROOT=$(pwd) ../issie-shared/android/deploy.sh issiealbum org.issieshapiro.issiealbum",
+    "deploy:ios": "bash scripts/deploy-ios.sh",
+    "deploy:ios:issiealbum": "bash scripts/deploy-ios.sh"
   },
   "dependencies": {
     "@beitissieshapiro/issie-shared": "^1.0.7",
