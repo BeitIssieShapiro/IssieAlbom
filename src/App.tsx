@@ -36,7 +36,7 @@ import { GlobalRTLAlert, RTLAlertStatic } from './components/RTLAlert';
 import FileCopyModule from './modules/FileCopyModule';
 import { StorageCleanupService } from './services/StorageCleanupService';
 import { PreferencesService } from './services/PreferencesService';
-import { LANGUAGE_SETTINGS, loadLanguage, checkPackage, showPackageCheckAlert } from '@beitissieshapiro/issie-shared';
+import { LANGUAGE_SETTINGS, loadLanguage, checkPackage, showPackageCheckAlert, IssieAlertHost } from '@beitissieshapiro/issie-shared';
 import { GlobalContext } from './contexts/GlobalContext';
 import { whenSplashClosed } from './utils/splash-state';
 
@@ -250,6 +250,7 @@ function AppContent() {
       </SafeAreaView>
       <View style={{backgroundColor: colors.background, position:"absolute", bottom: 0, width:"100%", height: 200, zIndex:0}}/>
       <GlobalRTLAlert />
+      <IssieAlertHost />
     </SafeAreaProvider>
   );
 }
