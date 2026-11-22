@@ -19,6 +19,7 @@ function AppContainer(props) {
     <GlobalContext.Provider
       value={{
         nativeStartTime: props.nativeStartTime ?? now.getTime(),
+        url: props.url,
       }}>
       <App />
     </GlobalContext.Provider>

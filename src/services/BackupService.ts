@@ -45,7 +45,7 @@ export class BackupService {
 
         try {
           // Export album to ZIP
-          const albumZipPath = await ExportService.exportAlbum(album.id);
+          const albumZipPath = await ExportService.exportAlbum(album.id, false);
 
           // Move ZIP to backup directory with album name
           const sanitizedName = album.name.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -97,6 +97,7 @@ export class BackupService {
 
       console.log('[BackupService] Creating final backup ZIP:', backupPath);
       await ZipUtils.zip(tempBackupDir, backupPath);
+      await ZipUtils.stamp(backupPath, 'backup');
 
       // Clean up temp directory
       await RNFS.unlink(tempBackupDir);

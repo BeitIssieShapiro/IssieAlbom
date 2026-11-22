@@ -1,5 +1,6 @@
 import { zip, unzip, unzipAssets } from 'react-native-zip-archive';
 import RNFS from 'react-native-fs';
+import { stampPackage } from '@beitissieshapiro/issie-shared';
 
 /**
  * Wrapper around react-native-zip-archive for ZIP operations
@@ -19,6 +20,15 @@ export class ZipUtils {
       console.error('[ZipUtils] ZIP creation failed:', error);
       throw new Error(`Failed to create ZIP: ${error}`);
     }
+  }
+
+  /**
+   * Marks a ZIP as made by IssieAlbum, so other Issie apps can tell (issie-shared package manifest).
+   * The export works without it.
+   */
+  static async stamp(zipPath: string, kind: string): Promise<void> {
+    await stampPackage(RNFS, zipPath, { app: 'issiealbum', kind })
+      .catch(e => console.warn('[ZipUtils] stamp package failed:', e));
   }
 
   /**

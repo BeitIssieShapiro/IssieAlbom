@@ -16,7 +16,7 @@ export class ExportService {
    * @param albumId - Album ID to export
    * @returns Path to the exported ZIP file
    */
-  static async exportAlbum(albumId: string): Promise<string> {
+  static async exportAlbum(albumId: string, stamp = true): Promise<string> {
     console.log('[ExportService] Starting album export:', albumId);
 
     try {
@@ -122,6 +122,8 @@ export class ExportService {
 
       console.log('[ExportService] Creating ZIP:', zipPath);
       await ZipUtils.zip(exportTempDir, zipPath);
+      // albums inside a backup are not stamped: it rewrites the whole file
+      if (stamp) await ZipUtils.stamp(zipPath, 'album');
 
       // Also copy to Downloads folder for easy access
       try {

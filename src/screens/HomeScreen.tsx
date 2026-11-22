@@ -27,6 +27,7 @@ import { spacing, borderRadius } from '../theme/colors';
 import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { GlobalContext } from '../contexts/GlobalContext';
+import { splashClosed } from '../utils/splash-state';
 
 const MIN_CARD_WIDTH = 100; // Smaller for mobile landscape to fit more columns
 const MAX_COLUMNS = 4; // Maximum columns on larger screens
@@ -114,6 +115,7 @@ export function HomeScreen({ onOpenAlbum, refreshTrigger }: HomeScreenProps) {
           if (Platform.OS !== 'android') {
             SplashScreen.hide();
           }
+          splashClosed();
         }, remaining);
       }
     };

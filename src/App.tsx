@@ -18,7 +18,9 @@ if (typeof global !== 'undefined') {
   global.Buffer = Buffer;
 }
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
+import Share from 'react-native-share';
+import RNFS from 'react-native-fs';
 import { StatusBar, useColorScheme, View, Linking, Platform } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Album } from './types/Album';
@@ -34,7 +36,9 @@ import { GlobalRTLAlert, RTLAlertStatic } from './components/RTLAlert';
 import FileCopyModule from './modules/FileCopyModule';
 import { StorageCleanupService } from './services/StorageCleanupService';
 import { PreferencesService } from './services/PreferencesService';
-import { LANGUAGE_SETTINGS, loadLanguage } from '@beitissieshapiro/issie-shared';
+import { LANGUAGE_SETTINGS, loadLanguage, checkPackage, showPackageCheckAlert } from '@beitissieshapiro/issie-shared';
+import { GlobalContext } from './contexts/GlobalContext';
+import { whenSplashClosed } from './utils/splash-state';
 
 interface OpenedAlbum {
   album: Album;
@@ -70,6 +74,7 @@ function AppContent() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const { colors } = useTheme();
   const { direction, t } = useLanguage();
+  const globalContext = useContext(GlobalContext);
 
   // Run storage cleanup on startup (non-blocking)
   useEffect(() => {
@@ -112,6 +117,14 @@ function AppContent() {
           }
 
           console.log('[App] Processing file URI:', zipPath);
+
+          const check = await checkPackage(RNFS, zipPath, 'issiealbum');
+          if (!check.ok) {
+            // another Issie app's file: say whose it is, offer to get/open that app
+            showPackageCheckAlert(check, zipPath, 'issiealbum', p =>
+              Share.open({ url: 'file://' + p, type: 'application/zip', failOnCancel: false }));
+            return;
+          }
 
           // Extract ZIP info to determine type
           const zipInfo = await ImportService.extractZipInfo(zipPath);
@@ -192,15 +205,19 @@ function AppContent() {
     const subscription = Linking.addEventListener('url', handleURL);
     console.log('[App] URL listener registered');
 
-    // Handle initial URL (when app is launched via share)
-    Linking.getInitialURL().then((url) => {
-      console.log('[App] Initial URL check:', url);
-      if (url) {
-        handleURL({ url });
-      }
-    }).catch(err => {
-      console.error('[App] Failed to get initial URL:', err);
-    });
+    // Handle initial URL (when app is launched via share). On iOS it comes as the `url`
+    // prop, as Linking.getInitialURL() is empty under the scene lifecycle.
+    // Wait for the splash: an alert shown while it closes is dropped.
+    whenSplashClosed()
+      .then(() => globalContext?.url || Linking.getInitialURL())
+      .then((url) => {
+        console.log('[App] Initial URL check:', url);
+        if (url) {
+          handleURL({ url });
+        }
+      }).catch(err => {
+        console.error('[App] Failed to get initial URL:', err);
+      });
 
     return () => subscription.remove();
   }, [t]);
