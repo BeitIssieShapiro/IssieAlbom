@@ -17,6 +17,9 @@ jest.mock('react-native-reanimated', () => ({
   useAnimatedStyle: (callback: () => unknown) => callback(),
   withTiming: (value: unknown) => value,
 }));
+jest.mock('react-native-worklets', () => ({
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) => fn(...args),
+}));
 jest.mock('@shopify/react-native-skia', () => ({
   Canvas: require('react').forwardRef(() => null),
   Path: () => null,

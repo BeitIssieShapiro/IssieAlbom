@@ -36,10 +36,39 @@ index f6f5df8..4d4c5a7 100644
        </View>
      </View>
 diff --git a/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx b/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx
-index 6869a04..18a9d34 100644
+index 6869a04..3083afb 100644
 --- a/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx
 +++ b/node_modules/rn-emoji-keyboard/src/components/EmojiCategory.tsx
-@@ -169,10 +169,16 @@ export const EmojiCategory = React.memo(
+@@ -14,7 +14,6 @@ import { useKeyboardStore } from '../store/useKeyboardStore'
+ import { parseEmoji } from '../utils/parseEmoji'
+ import { removeSkinToneModifier } from '../utils/skinToneSelectorUtils'
+ import { useKeyboard } from '../hooks/useKeyboard'
+-import { InteractionManager } from 'react-native'
+ 
+ const emptyEmoji: JsonEmoji = {
+   emoji: '',
+@@ -147,13 +146,13 @@ export const EmojiCategory = React.memo(
+ 
+     const [maxIndex, setMaxIndex] = React.useState(0)
+ 
+-    // with InteractionManager we can show emojis after interaction is finished
+-    // It helps with delay during category change animation
+-    InteractionManager.runAfterInteractions(() => {
+-      if (maxIndex === 0 && data.length) {
+-        setMaxIndex(minimalEmojisAmountToDisplay)
+-      }
+-    })
++    // show the emojis after the first render (it helps with delay during category change animation).
++    // InteractionManager was removed from React Native (0.88), and calling it throws.
++    React.useEffect(() => {
++      if (maxIndex !== 0 || !data.length) return
++      const id = setTimeout(() => setMaxIndex(minimalEmojisAmountToDisplay), 0)
++      return () => clearTimeout(id)
++    }, [maxIndex, data.length])
+ 
+     const onEndReached = () => {
+       if (maxIndex <= data.length) {
+@@ -169,10 +168,16 @@ export const EmojiCategory = React.memo(
  
      const flatListData = data.slice(0, maxIndex)
  
@@ -57,7 +86,7 @@ index 6869a04..18a9d34 100644
              {translation[title]}
            </Text>
          )}
-@@ -183,6 +189,8 @@ export const EmojiCategory = React.memo(
+@@ -183,6 +188,8 @@ export const EmojiCategory = React.memo(
              onEndReachedThreshold={0.3}
              keyExtractor={keyExtractor}
              numColumns={numberOfColumns}
@@ -163,10 +192,18 @@ index 4a62562..cd67b6c 100644
        {!hideSearchBarClearIcon && !!searchPhrase && (
          <TouchableOpacity onPress={clearPhrase} style={styles.button}>
 diff --git a/node_modules/rn-emoji-keyboard/src/components/SingleEmoji.tsx b/node_modules/rn-emoji-keyboard/src/components/SingleEmoji.tsx
-index c878fc2..58a6c36 100644
+index c878fc2..b448638 100644
 --- a/node_modules/rn-emoji-keyboard/src/components/SingleEmoji.tsx
 +++ b/node_modules/rn-emoji-keyboard/src/components/SingleEmoji.tsx
-@@ -48,12 +48,12 @@ export const SingleEmoji = React.memo(
+@@ -32,6 +32,7 @@ export const SingleEmoji = React.memo(
+ 
+     return (
+       <TouchableOpacity
++        testID={`emoji-${p.item.name}`}
+         onPress={handlePress}
+         onLongPress={handleLongPress}
+         style={styles.container}
+@@ -48,12 +49,12 @@ export const SingleEmoji = React.memo(
  const styles = StyleSheet.create({
    container: {
      flex: 1,
