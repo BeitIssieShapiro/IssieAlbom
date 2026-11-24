@@ -83,3 +83,6 @@ yarn-error.log
 *.p8
 *.p12
 *.mobileprovision
+
+# Detox screenshots and logs
+artifacts/

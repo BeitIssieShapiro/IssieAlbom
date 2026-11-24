@@ -32,6 +32,7 @@ export function AddAlbumButton({ onPress, screenWidth }: AddAlbumButtonProps) {
         borderColor: colors.primary,
       }]}
       onPress={onPress}
+      testID="new-album-btn"
       activeOpacity={0.7}
     >
       <View style={[styles.iconContainer, { backgroundColor: colors.background }]}>

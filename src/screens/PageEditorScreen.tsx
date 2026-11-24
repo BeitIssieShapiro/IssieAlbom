@@ -3522,12 +3522,23 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
     ? { uri: `file://${page.backgroundPath}` }
     : undefined;
 
+  // e2e tests (dev builds only) read what the page holds from this hidden view's label
+  const editorStateLabel = () => [
+    `strokes:${paths.length}`, `pts:${paths.map(p => p.points.length).join(',')}`,
+    `texts:${texts.filter(t => !t.isEmoji && t.text?.length).length}`, `emojis:${texts.filter(t => t.isEmoji).length}`,
+    `images:${images.length}`, `audio:${pageAudioFile ? 1 : 0}`, `bg:${backgroundPattern?.type === 'solid' ? backgroundPattern.color : backgroundPattern?.type ?? 'none'}`,
+    `undo:${queue.current.canUndo(ENABLE_UNLIMITED_UNDO ? undefined : baselineQueueLength.current) ? 1 : 0}`, `redo:${queue.current.canRedo() ? 1 : 0}`,
+    `mode:${currentElementType}`, `page:${page.pageNumber}/${pages?.length || 1}`,
+  ].join(' ');
+
   return (
     <View style={styles.container}>
+      {__DEV__ && <View testID="editor-state" pointerEvents="none" accessible accessibilityLabel={editorStateLabel()}
+        style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 1, opacity: 0.01 }} />}
       {/* Header */}
       <View style={styles.header}>
         {/* Start side: Done button (Left in LTR, Right in RTL) */}
-        <TouchableOpacity style={[styles.doneButton, { backgroundColor: colors.primary }]} onPress={handleBack} accessibilityLabel={t('album.done')}>
+        <TouchableOpacity style={[styles.doneButton, { backgroundColor: colors.primary }]} testID="editor-done-btn" onPress={handleBack} accessibilityLabel={t('album.done')}>
           <Text allowFontScaling={false} style={[styles.doneButtonText, { color: colors.cardBackground }]}>{t('album.done')}</Text>
         </TouchableOpacity>
 
@@ -3537,7 +3548,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
           {pages && pages.length > 1 && (
             <TouchableOpacity
               style={[styles.iconButton, !hasPrevPage && styles.iconButtonDisabled]}
-              onPress={handlePrevPage}
+              testID="editor-prev-page" onPress={handlePrevPage}
               disabled={!hasPrevPage}
               accessibilityLabel="עמוד קודם"
             >
@@ -3554,7 +3565,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
           {pages && pages.length > 1 && (
             <TouchableOpacity
               style={[styles.iconButton, !hasNextPage && styles.iconButtonDisabled]}
-              onPress={handleNextPage}
+              testID="editor-next-page" onPress={handleNextPage}
               disabled={!hasNextPage}
               accessibilityLabel="עמוד הבא"
             >
@@ -3569,7 +3580,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
           <View style={styles.headerActions}>
             <TouchableOpacity
               style={[styles.iconButton, !queue.current.canUndo(ENABLE_UNLIMITED_UNDO ? undefined : baselineQueueLength.current) && styles.iconButtonDisabled]}
-              onPress={handleUndo}
+              testID="editor-undo" onPress={handleUndo}
               disabled={!queue.current.canUndo(ENABLE_UNLIMITED_UNDO ? undefined : baselineQueueLength.current)}
               accessibilityLabel="ביטול פעולה אחרונה"
             >
@@ -3577,7 +3588,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.iconButton, !queue.current.canRedo() && styles.iconButtonDisabled]}
-              onPress={handleRedo}
+              testID="editor-redo" onPress={handleRedo}
               disabled={!queue.current.canRedo()}
               accessibilityLabel="ביצוע פעולה מחדש"
             >
@@ -3591,6 +3602,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
       <View style={[styles.editorContainer, { direction: isRTL ? 'rtl' : 'ltr' }]}>
         {/* Toolbar Level 1 - Start Side (Left in LTR, Right in RTL due to direction property) */}
         <ScrollView
+          testID="editor-toolbar"
           style={[styles.toolbar, {
             width: toolbarWidth,
             flexGrow: 0,
@@ -3610,7 +3622,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
               height: toolbarButtonSize,
               borderRadius: toolbarButtonSize / 2,
             }, currentElementType === ElementTypes.Text && styles.mainToolButtonActive]}
-            onPress={handleSetTextMode}
+            testID="tool-text" onPress={handleSetTextMode}
           >
             <MyIcon info={{ name: "format-text", size: isMobileLandscape ? 32 : 38, color: currentElementType === ElementTypes.Text ? '#007AFF' : '#555', type: "MDI" }} />
           </TouchableOpacity>
@@ -3621,7 +3633,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
               height: toolbarButtonSize,
               borderRadius: toolbarButtonSize / 2,
             }, currentElementType === ElementTypes.Image && styles.mainToolButtonActive]}
-            onPress={handleSetImageMode}
+            testID="tool-image" onPress={handleSetImageMode}
           >
             <MyIcon info={{ name: "image", size: isMobileLandscape ? 32 : 38, color: currentElementType === ElementTypes.Image ? '#007AFF' : '#555', type: "MDI" }} />
           </TouchableOpacity>
@@ -3632,7 +3644,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
               height: toolbarButtonSize,
               borderRadius: toolbarButtonSize / 2,
             }, audioMode && styles.mainToolButtonActive]}
-            onPress={handleSetAudioMode}
+            testID="tool-audio" onPress={handleSetAudioMode}
           >
             <MyIcon info={{ name: "microphone", size: isMobileLandscape ? 32 : 38, color: audioMode ? '#007AFF' : '#555', type: "MDI" }} />
           </TouchableOpacity>
@@ -3643,6 +3655,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
               height: toolbarButtonSize,
               borderRadius: toolbarButtonSize / 2,
             }, currentElementType === ElementTypes.Sketch && styles.mainToolButtonActive]}
+            testID="tool-pen"
             onPress={() => {
               handleSetSketchMode();
               setIsEraser(false);
@@ -3657,7 +3670,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
               height: toolbarButtonSize,
               borderRadius: toolbarButtonSize / 2,
             }, (currentElementType === ElementTypes.Background || currentElementType === ElementTypes.Page) && styles.mainToolButtonActive]}
-            onPress={handleSetBackgroundMode}
+            testID="tool-page" onPress={handleSetBackgroundMode}
           >
             <MyIcon info={{ name: "file-outline", size: isMobileLandscape ? 32 : 38, color: (currentElementType === ElementTypes.Background || currentElementType === ElementTypes.Page) ? '#007AFF' : '#555', type: "MDI" }} />
           </TouchableOpacity>
@@ -3668,7 +3681,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
               height: toolbarButtonSize,
               borderRadius: toolbarButtonSize / 2,
             }, currentElementType === ElementTypes.Emoji && styles.mainToolButtonActive]}
-            onPress={handleSetEmojiMode}
+            testID="tool-emoji" onPress={handleSetEmojiMode}
           >
             <MyIcon info={{ name: "emoticon-happy-outline", size: isMobileLandscape ? 32 : 38, color: currentElementType === ElementTypes.Emoji ? '#007AFF' : '#555', type: "MDI" }} />
           </TouchableOpacity>
@@ -3682,7 +3695,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                 borderRadius: toolbarButtonSize / 2,
                 backgroundColor: '#007AFF',
               }]}
-              onPress={() => { handleNewPage(); }}
+              testID="tool-add-page" onPress={() => { handleNewPage(); }}
             >
               <MyIcon info={{ name: "plus", size: isMobileLandscape ? 38 : 44, color: '#fff', type: "MDI" }} />
             </TouchableOpacity>
@@ -3692,7 +3705,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
 
         {/* Canvas Container - End Side (Right in LTR, Left in RTL due to direction property) */}
         <View style={styles.canvasContainer}>
-          <View style={[styles.canvas, { marginStart: canvasLeftMargin, marginEnd: CANVAS_MARGIN }]}>
+          <View testID="editor-canvas" style={[styles.canvas, { marginStart: canvasLeftMargin, marginEnd: CANVAS_MARGIN }]}>
             <CanvasComponent
               ref={canvasRef}
               style={{
@@ -3838,6 +3851,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                   : ''}
               </Text>
               <TouchableOpacity
+                testID="tool-panel-close"
                 style={styles.toolbarCloseButton}
                 onPress={() => {
                   console.log('[Close toolbar] Closing tool options');
@@ -3856,6 +3870,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
             </View>
 
             <ScrollView
+              testID="tool-panel"
               style={{ flex: 1, backgroundColor: '#fff' }}
               contentContainerStyle={{ paddingBottom: 20 }}
               showsVerticalScrollIndicator={true}
@@ -3875,7 +3890,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                           styles.eraserSwatch,
                           isEraser && styles.colorSwatchActive
                         ]}
-                        onPress={() => setIsEraser(true)}
+                        testID="pen-eraser" onPress={() => setIsEraser(true)}
                       >
                         <MyIcon info={{ name: "eraser", size: 16, color: '#666', type: "MDI" }} />
                       </TouchableOpacity>
@@ -3884,6 +3899,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                       {COLORS.map(color => (
                         <TouchableOpacity
                           key={color}
+                          testID={`pen-color-${color}`}
                           style={[
                             styles.colorSwatch,
                             { backgroundColor: color },
@@ -3926,7 +3942,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                   <View style={styles.optionsSection}>
                     <TouchableOpacity
                       style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }, textMode === 'title' && currentEdited.textId && styles.optionButtonActive]}
-                      onPress={handleEditTitle}
+                      testID="text-title-btn" onPress={handleEditTitle}
                     >
                       <IconTitle color={textMode === 'title' && currentEdited.textId ? '#007AFF' : '#555'} size={24} />
                       <Text allowFontScaling={false} style={[styles.optionLabel, textMode === 'title' && currentEdited.textId && styles.optionLabelActive]}>{t('editor.textTitle')}</Text>
@@ -3934,7 +3950,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
 
                     <TouchableOpacity
                       style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }, textMode === 'body' && currentEdited.textId && styles.optionButtonActive]}
-                      onPress={handleEditBody}
+                      testID="text-body-btn" onPress={handleEditBody}
                     >
                       <IconBody color={textMode === 'body' && currentEdited.textId ? '#007AFF' : '#555'} size={24} />
                       <Text allowFontScaling={false} style={[styles.optionLabel, textMode === 'body' && currentEdited.textId && styles.optionLabelActive]}>{t('editor.textBody')}</Text>
@@ -3942,7 +3958,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
 
                     <TouchableOpacity
                       style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }, tilesSelected && styles.optionButtonActive]}
-                      onPress={handleEditTiles}
+                      testID="text-tiles-btn" onPress={handleEditTiles}
                     >
                       <IconCells color={tilesSelected ? '#007AFF' : '#555'} size={24} />
                       <Text allowFontScaling={false} style={[styles.optionLabel, tilesSelected && styles.optionLabelActive]}>{t('editor.tilesTitle')}</Text>
@@ -4290,7 +4306,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
 
                     <Pressable
                       style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }, isRecording && styles.optionButtonActive]}
-                      onPress={isRecording ? handleStopRecording : handleStartRecording}
+                      testID="audio-record" onPress={isRecording ? handleStopRecording : handleStartRecording}
                     >
                       <MyIcon info={{ name: isRecording ? 'stop' : 'record', size: 24, color: isRecording ? '#fff' : '#FF0000', type: "MDI" }} />
                       <Text allowFontScaling={false} style={[styles.optionLabel, isRecording && styles.optionLabelActive]}>{isRecording ? t('editor.stopRecording') : t('editor.startRecording')}</Text>
@@ -4359,7 +4375,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                   <View style={styles.optionsSection}>
                     <TouchableOpacity
                       style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }]}
-                      onPress={handleOpenEmojiKeyboard}
+                      testID="emoji-open-keyboard" onPress={handleOpenEmojiKeyboard}
                     >
                       <MyIcon info={{ name: "emoticon-happy-outline", size: 24, color: '#007AFF', type: "MDI" }} />
                       <Text allowFontScaling={false} style={styles.optionLabel}>{t('editor.selectEmoji')}</Text>
@@ -4430,7 +4446,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                       <View style={styles.optionsSection}>
                         <TouchableOpacity
                           style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }, styles.optionButtonDestructive]}
-                          onPress={handleEmojiDelete}
+                          testID="emoji-delete" onPress={handleEmojiDelete}
                         >
                           <MyIcon info={{ name: "delete", size: 24, color: '#FF3B30', type: "MDI" }} />
                           <Text allowFontScaling={false} style={styles.optionLabel}>{t('editor.deleteEmoji')}</Text>
@@ -4467,7 +4483,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                   {onDeletePage && (
                     <TouchableOpacity
                       style={[styles.optionButton, { flexDirection: 'row', justifyContent: 'flex-start' }, pages && pages.length <= 1 ? styles.optionButtonDisabled : styles.optionButtonDestructive]}
-                      onPress={() => { if (!pages || pages.length > 1) { setShowToolOptions(false); handleDeletePage(); } }}
+                      testID="page-delete" onPress={() => { if (!pages || pages.length > 1) { setShowToolOptions(false); handleDeletePage(); } }}
                       disabled={!pages || pages.length <= 1}
                     >
                       <MyIcon info={{ name: "file-remove-outline", size: 24, color: (!pages || pages.length <= 1) ? '#aaa' : '#FF3B30', type: "MDI" }} />
@@ -4494,7 +4510,7 @@ export function PageEditorScreen({ page, albumId, onSave, onDiscard, pages, onNa
                               { backgroundColor: preset.color },
                               isActive && styles.backgroundSwatchActive
                             ]}
-                            onPress={() => handleApplyBackground({ type: 'solid', color: preset.color })}
+                            testID={`bg-color-${preset.color}`} onPress={() => handleApplyBackground({ type: 'solid', color: preset.color })}
                           />
                         );
                       })}

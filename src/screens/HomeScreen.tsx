@@ -374,6 +374,7 @@ export function HomeScreen({ onOpenAlbum, refreshTrigger }: HomeScreenProps) {
               }]}>
                 <Text allowFontScaling={false} style={[styles.modalTitle, { color: colors.primary }]}>{t('home.newAlbumPrompt')}</Text>
                 <TextInput
+                  testID="new-album-name"
                   style={[styles.input, {
                     borderColor: colors.border,
                     backgroundColor: colors.background,
@@ -442,7 +443,7 @@ export function HomeScreen({ onOpenAlbum, refreshTrigger }: HomeScreenProps) {
                     style={[styles.modalButton, styles.createButton, {
                       backgroundColor: colors.primary,
                     }]}
-                    onPress={handleCreateAlbum}
+                    testID="new-album-create" onPress={handleCreateAlbum}
                   >
                     <Text allowFontScaling={false} style={[styles.createButtonText, { color: colors.cardBackground }]}>{t('home.create')}</Text>
                   </TouchableOpacity>

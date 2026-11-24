@@ -158,6 +158,7 @@ function TextElement({
                 {!table && <AnimatedIcon style={[moveIconStyle, visibleAnimatedStyle]} info={{ type: "Ionicons", name: "move", size: 25, color: "blue" }} />}
                 <>
                     <AnimatedTextInput
+                        testID="text-input-active"
                         autoCapitalize="none"
                         autoCorrect={false}
                         allowFontScaling={false}

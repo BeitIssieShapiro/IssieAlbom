@@ -628,6 +628,11 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
           </Animated.View>
         )}
 
+        {/* e2e tests (dev builds only): what the page holds in view mode */}
+        {__DEV__ && <View testID={`page-state-${page.pageNumber}`} pointerEvents="none" accessible
+          accessibilityLabel={`viewEmojis:${viewModeEmojis.length} selected:${selectedEmojiId ? 1 : 0}`}
+          style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 1, opacity: 0.01 }} />}
+
         {/* Emoji keyboard */}
         {!isEditMode && (
           <View style={{ direction: 'ltr' }}>

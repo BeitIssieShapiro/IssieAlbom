@@ -411,7 +411,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
       <View style={[styles.header, { backgroundColor: colors.headerBackground }]}>
         {/* Start side (Left in LTR, Right in RTL): Home + Edit buttons */}
         <View style={styles.headerLeft}>
-          <TouchableOpacity style={[styles.backButton, { backgroundColor: colors.cardBackground }]} onPress={async () => {
+          <TouchableOpacity testID="album-home-btn" style={[styles.backButton, { backgroundColor: colors.cardBackground }]} onPress={async () => {
             voice.stop();
             // Save dirty page — handleEditorSave will regenerate thumbnail as part of save
             const page1 = pages.find(p => p.pageNumber === 1);
@@ -435,6 +435,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
           <TouchableOpacity
             style={[styles.editButton, { backgroundColor: colors.primary }]}
             onPress={handleToggleEditMode}
+            testID="album-edit-btn"
           >
             <Text allowFontScaling={false} style={[styles.editButtonText, { color: colors.cardBackground }]}>{isEditMode ? t('album.done') : t('album.edit')}</Text>
           </TouchableOpacity>
@@ -494,6 +495,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
       {!isEditMode && !editingPage && pages.length > 0 && (
         <View style={styles.viewModeControls}>
           <TouchableOpacity
+            testID="view-emoji-btn"
             style={styles.viewModeButton}
             onPress={() => {
               const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
@@ -505,6 +507,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
           {(viewModeDirty || viewModeCanRedo) && (
             <>
               <TouchableOpacity
+                testID="view-undo-btn"
                 style={[styles.viewModeButton, !viewModeCanUndo && styles.viewModeButtonDisabled]}
                 onPress={() => {
                   const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
@@ -515,6 +518,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
                 <MyIcon info={{ name: 'undo', size: 24, color: viewModeCanUndo ? '#007AFF' : '#ccc', type: 'MI' }} />
               </TouchableOpacity>
               <TouchableOpacity
+                testID="view-redo-btn"
                 style={[styles.viewModeButton, !viewModeCanRedo && styles.viewModeButtonDisabled]}
                 onPress={() => {
                   const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');
@@ -528,6 +532,7 @@ export function AlbumScreen({ album, isFirstOpen, onBack }: AlbumScreenProps) {
           )}
           {emojiSelected && (
             <TouchableOpacity
+              testID="view-delete-emoji-btn"
               style={styles.viewModeButton}
               onPress={() => {
                 const ref = pageCardRefs.current.get(pages[currentPageIndex]?.id ?? '');

@@ -92,6 +92,9 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode versionProps['issiealbum.versionCode']?.toInteger() ?: 1
         versionName versionProps['issiealbum.versionName'] ?: "1.0"
+        // Detox (e2e tests)
+        testBuildType System.getProperty('testBuildType', 'debug')
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     signingConfigs {
         debug {
@@ -129,6 +132,7 @@ configurations.all {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    androidTestImplementation('com.wix:detox:+')
 
     implementation platform("com.google.firebase:firebase-bom:34.9.0")
     implementation "com.google.firebase:firebase-analytics"

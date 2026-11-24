@@ -81,6 +81,7 @@ export function AlbumCard({ album, onPress, onRename, onDelete, onShare, screenW
       }]}
       onPress={handleCardPress}
       activeOpacity={0.7}
+      testID={`album-card-${album.name}`}
     >
       <View style={[styles.imageContainer, { backgroundColor: colors.background }]}>
         {album.previewImagePath ? (
@@ -96,6 +97,7 @@ export function AlbumCard({ album, onPress, onRename, onDelete, onShare, screenW
         )}
         <TouchableOpacity
           style={styles.menuButton}
+          testID={`album-menu-${album.name}`}
           onPress={() => setMenuVisible(true)}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
@@ -136,7 +138,7 @@ export function AlbumCard({ album, onPress, onRename, onDelete, onShare, screenW
             {/** Menu Actions */}
             <TouchableOpacity
               style={[styles.menuItem, { borderBottomColor: colors.border }]}
-              onPress={() => handleMenuOption('rename')}
+              testID="album-menu-rename" onPress={() => handleMenuOption('rename')}
             >
               <View style={[styles.menuItemContent, { flexDirection: 'row' }]}>
                 <Icon name="create-outline" size={24} color={colors.primary} />
@@ -147,7 +149,7 @@ export function AlbumCard({ album, onPress, onRename, onDelete, onShare, screenW
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.menuItem, { borderBottomColor: colors.border,}]}
-              onPress={() => handleMenuOption('share')}
+              testID="album-menu-share" onPress={() => handleMenuOption('share')}
             >
               <View style={[styles.menuItemContent, { flexDirection: 'row' }]}>
                 <Icon name="share-outline" size={24} color={colors.primary} />
@@ -158,7 +160,7 @@ export function AlbumCard({ album, onPress, onRename, onDelete, onShare, screenW
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.menuItem, styles.menuItemDestructive, { borderBottomColor: colors.border }]}
-              onPress={() => handleMenuOption('delete')}
+              testID="album-menu-delete" onPress={() => handleMenuOption('delete')}
             >
               <View style={[styles.menuItemContent, { flexDirection: 'row' }]}>
                 <Icon name="trash-outline" size={24} color={colors.error} />
