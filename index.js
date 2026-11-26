@@ -10,13 +10,18 @@ import { GlobalContext } from './src/contexts/GlobalContext';
 import { initIssieSharedLang } from './src/issie-shared-lang';
 import { initializeFirebase } from './src/firebase-config';
 
-// e2e tests (Detox passes launch arguments as user defaults on iOS): no warning banner over the UI
-if (__DEV__ && Platform.OS === 'ios' && Settings.get('e2e')) {
+// In Detox e2e runs, Firebase's persistent WebSocket prevents the app from ever
+// becoming idle, blocking Detox's element queries indefinitely.
+const IS_E2E_RUN = __DEV__ && Platform.OS === 'ios' && !!Settings.get('e2e');
+
+if (IS_E2E_RUN) {
   LogBox.ignoreAllLogs();
 }
 
 initIssieSharedLang();
-initializeFirebase();
+if (!IS_E2E_RUN) {
+  initializeFirebase();
+}
 
 function AppContainer(props) {
   const now = new Date();
