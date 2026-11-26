@@ -16,8 +16,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
-    RNFBAppCheckModule.sharedInstance()
-    FirebaseApp.configure()
+    if !UserDefaults.standard.bool(forKey: "IS_DETOX_TEST") {
+      RNFBAppCheckModule.sharedInstance()
+      FirebaseApp.configure()
+    }
     return true
   }
 }
