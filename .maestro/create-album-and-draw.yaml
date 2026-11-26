@@ -1,0 +1,37 @@
+# Create an album, draw a stroke, undo/redo it, finish editing.
+appId: ${APP_ID}
+env:
+  APP_ID: org.issieshapiro.issieAlbums
+  ALBUM: Maestro Album
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "new-album-btn"
+    timeout: 15000
+- tapOn:
+    id: "new-album-btn"
+- tapOn:
+    id: "new-album-name"
+- inputText: ${ALBUM}
+- tapOn:
+    id: "new-album-create"
+- extendedWaitUntil:
+    visible:
+      id: "editor-canvas"
+    timeout: 10000
+- tapOn:
+    id: "tool-pen"
+- swipe:
+    from:
+      id: "editor-canvas"
+    direction: RIGHT
+    duration: 600
+- tapOn:
+    id: "editor-undo"
+- tapOn:
+    id: "editor-redo"
+- tapOn:
+    id: "editor-done-btn"
+- takeScreenshot: album-after-edit
