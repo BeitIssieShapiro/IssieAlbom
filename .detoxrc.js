@@ -11,7 +11,7 @@ module.exports = {
       type: 'ios.app',
       binaryPath: 'ios/build/Build/Products/Debug-iphonesimulator/IssieAlbum.app',
       build: 'xcodebuild -workspace ios/IssieAlbum.xcworkspace -scheme IssieAlbum -configuration Debug -sdk iphonesimulator -derivedDataPath ios/build | (command -v xcpretty >/dev/null && xcpretty || cat)',
-      launchArgs: { RCT_jsLocation: 'localhost:8083' },
+      launchArgs: { RCT_jsLocation: 'localhost:8083', IS_DETOX_TEST: true },
     },
     'android.debug': {
       type: 'android.apk',

@@ -21,6 +21,7 @@ import { ViewModeEmojiOverlay } from './ViewModeEmojiOverlay';
 import { useLanguage } from '../contexts/LanguageContext';
 import { AttachmentService } from '../services/AttachmentService';
 import Canvas from './canvas/canvas';
+import { IS_E2E } from '../utils/isE2E';
 import { AudioElement } from './AudioElement';
 import { TilesElement } from './TilesElement';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -523,60 +524,67 @@ export const PageCard = forwardRef<PageCardRef, PageCardProps>(function PageCard
           ref={viewShotRef}
           collapsable={false}
         >
-          <Canvas
-            ref={canvasRef}
-            style={{ width: displayWidth, height: displayHeight }}
-            offset={{ x: 0, y: 0 }}
-            canvasWidth={displayWidth}
-            canvasHeight={displayHeight}
-            ratio={scale}
-            canvasTop={0}
-            zoom={1}
-            onZoom={() => { }}
-            onMoveCanvas={() => { }}
-            sideMargin={0}
+          {IS_E2E ? (
+            // In e2e tests, skip Skia Canvas to prevent 60fps display-link saturation
+            // that blocks Detox's main-queue element queries. The page-state testID
+            // is a separate View and continues to work for state assertions.
+            <View style={{ width: displayWidth, height: displayHeight }} />
+          ) : (
+            <Canvas
+              ref={canvasRef}
+              style={{ width: displayWidth, height: displayHeight }}
+              offset={{ x: 0, y: 0 }}
+              canvasWidth={displayWidth}
+              canvasHeight={displayHeight}
+              ratio={scale}
+              canvasTop={0}
+              zoom={1}
+              onZoom={() => { }}
+              onMoveCanvas={() => { }}
+              sideMargin={0}
 
-            // Element arrays
-            paths={paths}
-            texts={isEditMode ? texts : texts.filter(t => !t.addedInView)}
-            images={images}
-            lines={[]}
-            tables={[]}
-            elements={tiles ? [{ ...tiles, type: 'tiles', x: 0, y: tiles.y }] : []}
-            renderElements={handleRenderElements}
+              // Element arrays
+              paths={paths}
+              texts={isEditMode ? texts : texts.filter(t => !t.addedInView)}
+              images={images}
+              lines={[]}
+              tables={[]}
+              elements={tiles ? [{ ...tiles, type: 'tiles', x: 0, y: tiles.y }] : []}
+              renderElements={handleRenderElements}
 
-            currentEdited={{}} // No editing in card view
-            onTextChanged={() => { }}
-            onSketchStart={() => { }}
-            onSketchStep={() => { }}
-            onSketchEnd={() => { }}
-            sketchColor="#333"
-            sketchStrokeWidth={3}
-            onCanvasClick={(p, elem) => {
-              // Tap on title text reads the page (recording or TTS)
-              if (canSpeak && (elem as any)?.id === PAGE_TITLE_ID) {
-                playOrSpeak();
-              }
-            }}
-            onMoveElement={() => { }}
-            onMoveEnd={() => { }}
-            onDeleteElement={() => { }}
+              currentEdited={{}} // No editing in card view
+              onTextChanged={() => { }}
+              onSketchStart={() => { }}
+              onSketchStep={() => { }}
+              onSketchEnd={() => { }}
+              sketchColor="#333"
+              sketchStrokeWidth={3}
+              onCanvasClick={(p, elem) => {
+                // Tap on title text reads the page (recording or TTS)
+                if (canSpeak && (elem as any)?.id === PAGE_TITLE_ID) {
+                  playOrSpeak();
+                }
+              }}
+              onMoveElement={() => { }}
+              onMoveEnd={() => { }}
+              onDeleteElement={() => { }}
 
-            // Background
-            imageSource={backgroundImage}
-            background={page.backgroundPath ? 0 : undefined}
-            backgroundPattern={backgroundPattern}
-            albumId={albumId}
+              // Background
+              imageSource={backgroundImage}
+              background={page.backgroundPath ? 0 : undefined}
+              backgroundPattern={backgroundPattern}
+              albumId={albumId}
 
-            currentElementType={ElementTypes.Sketch}
+              currentElementType={ElementTypes.Sketch}
 
-            // Word highlighting for audio playback
-            currentWordIndex={currentWordIndex}
-            wordTimings={effectiveWordTimings}
+              // Word highlighting for audio playback
+              currentWordIndex={currentWordIndex}
+              wordTimings={effectiveWordTimings}
 
-            // View mode - no editing/moving UI
-            isViewMode={true}
-          />
+              // View mode - no editing/moving UI
+              isViewMode={true}
+            />
+          )}
         </View>
         </Animated.View>
 
