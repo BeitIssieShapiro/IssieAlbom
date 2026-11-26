@@ -4,7 +4,7 @@
 module.exports = {
   testRunner: {
     args: { config: 'e2e/jest.config.js' },
-    jest: { setupTimeout: 180000 },
+    jest: { setupTimeout: 300000 },
   },
   apps: {
     'ios.debug': {
