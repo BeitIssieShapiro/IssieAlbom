@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
 
@@ -7,15 +8,20 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
  *
  * @type {import('@react-native/metro-config').MetroConfig}
  */
-const issieShared = path.resolve(__dirname, '../../issie-shared');
+
+// issie-shared is a file: dependency (a symlink in node_modules). Follow the link so this works
+// from any checkout (including git worktrees), and resolve every package it imports from this
+// app's node_modules: issie-shared has its own dev copy of react-native, and bundling a second
+// react-native crashes the app at startup ("'PlatformConstants' could not be found").
+const appModules = path.resolve(__dirname, 'node_modules');
+const issieShared = fs.realpathSync(path.join(appModules, '@beitissieshapiro/issie-shared'));
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const config = {
-  // issie-shared is installed as a file: symlink; Metro must watch it explicitly.
   watchFolders: [issieShared],
   resolver: {
-    // When resolving from within issie-shared's own node_modules, also look in
-    // the main project's node_modules so react-native and other peers are found.
-    nodeModulesPaths: [path.resolve(__dirname, 'node_modules')],
+    nodeModulesPaths: [appModules],
+    blockList: [new RegExp(`^${escapeRe(path.join(issieShared, 'node_modules'))}/.*$`)],
   },
 };
 

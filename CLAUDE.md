@@ -296,7 +296,7 @@ When making canvas-related changes, verify:
 **Run** (Metro must be running on port 8083, app built for simulator):
 ```
 npx detox test -c ios.sim.debug        # iOS iPad simulator
-npx detox test -c android.emu.debug    # Android emulator (AVD: IssieTest)
+npx detox test -c android.emu.debug    # Android emulator (AVD: IssieTablet; build first: npx detox build -c android.emu.debug)
 ```
 
 **Key implementation notes:**
@@ -309,6 +309,8 @@ npx detox test -c android.emu.debug    # Android emulator (AVD: IssieTest)
   ```
   `Settings.get('e2e')` reads iOS NSUserDefaults populated from Detox launch args (`-e2e 1`). This check **must stay at `index.js` body level** (after all imports) — calling `Settings.get()` during the import chain (from deep modules) returns `undefined` because native module constants aren't populated at that point.
 
-- **Cold Hermes cache:** On a fresh simulator install, Hermes must compile the full debug bundle — this can take 15–25 min. `testTimeout` is set to 3600000 ms (60 min). Subsequent runs with a warm cache complete in ~1–2 min.
+- **Startup hang = two copies of react-native in the bundle.** `issie-shared` has its own dev copy of `react-native` in its `node_modules`. If Metro bundles it, the app dies at startup (`'PlatformConstants' could not be found`) and Detox waits forever on the bundle load. `metro.config.js` blocks `issie-shared/node_modules` and resolves everything from this app's `node_modules` — keep it that way. (An earlier "cold Hermes takes 15–60 min" theory was wrong; a run takes ~2–3 min.)
+
+- **Android:** the debug build is pointed at Metro on 8083 (`-PreactNativeDevServerPort=8083`, `reversePorts: [8083]`); default AVD `IssieTablet`. Needs `JAVA_HOME=/opt/homebrew/opt/openjdk@21`.
 
 - **On RN 0.88.1**, a `UIDimmingView` / `PopoverDismissRegion` popover may appear on first launch. If needed, dismiss by tapping `{ x: 825, y: 1185 }` on the element (top-left corner, away from the popover bubble).
