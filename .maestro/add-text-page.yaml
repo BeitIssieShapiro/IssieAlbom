@@ -1,0 +1,26 @@
+# Open an existing album (create-album-and-draw.yaml first), add a page with a title, check it survives a restart.
+appId: ${APP_ID}
+env:
+  APP_ID: org.issieshapiro.issieAlbums
+  ALBUM: Maestro Album
+---
+- launchApp
+- tapOn:
+    id: "album-card-${ALBUM}"
+- tapOn:
+    id: "album-edit-btn"
+- tapOn:
+    id: "tool-add-page"
+- tapOn:
+    id: "tool-text"
+- tapOn:
+    id: "text-title-btn"
+- inputText: "Hello page"
+- tapOn:
+    id: "editor-done-btn"
+- assertVisible: "Hello page"
+- stopApp
+- launchApp
+- tapOn:
+    id: "album-card-${ALBUM}"
+- assertVisible: "Hello page"
