@@ -1,7 +1,7 @@
 # Create an album, draw a stroke, undo/redo it, finish editing.
-appId: ${APP_ID}
+# iOS by default; Android: maestro test -e APP_ID=org.issieshapiro.issiealbum ...
+appId: ${APP_ID || "org.issieshapiro.issieAlbums"}
 env:
-  APP_ID: org.issieshapiro.issieAlbums
   ALBUM: Maestro Album
 ---
 - launchApp:

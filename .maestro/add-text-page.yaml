@@ -1,7 +1,7 @@
 # Open an existing album (create-album-and-draw.yaml first), add a page with a title, check it survives a restart.
-appId: ${APP_ID}
+# iOS by default; Android: maestro test -e APP_ID=org.issieshapiro.issiealbum ...
+appId: ${APP_ID || "org.issieshapiro.issieAlbums"}
 env:
-  APP_ID: org.issieshapiro.issieAlbums
   ALBUM: Maestro Album
 ---
 - launchApp
@@ -15,6 +15,9 @@ env:
     id: "tool-text"
 - tapOn:
     id: "text-title-btn"
+# (Android drops the first letters typed before the text field has focus)
+- waitForAnimationToEnd:
+    timeout: 3000
 - inputText: "Hello page"
 - tapOn:
     id: "editor-done-btn"
@@ -23,4 +26,14 @@ env:
 - launchApp
 - tapOn:
     id: "album-card-${ALBUM}"
+# the album opens on page 1 and the new page is the last one (Android only exposes the page on screen)
+- repeat:
+    times: 15
+    while:
+      notVisible: "Hello page"
+    commands:
+      - swipe:
+          direction: LEFT
+      - waitForAnimationToEnd:
+          timeout: 1500
 - assertVisible: "Hello page"
